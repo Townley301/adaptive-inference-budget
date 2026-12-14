@@ -1,0 +1,3 @@
+model,run_id,requests,success,failed,inputs,outputs,reported_cached_inputs,rate_in_per_M,rate_out_per_M,list_cost_cny,sum_ms,median_ms,p95_ms
+qwen4-max,taskA-5b935b6-20261214-max,3867,3865,2,447188,416546,21248,10,30,16.96826,9253735,2090,4236
+qwen4-35b-a3b,taskA-5b935b6-20261214-35b,3865,3865,0,447188,540651,29440,0.4,2.4,1.4764376,5862077,1168,3772

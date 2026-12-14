@@ -1,0 +1,31 @@
+{
+  "params": {
+    "model": "qwen4-max",
+    "enable_thinking": false,
+    "stream": false
+  },
+  "returned": [
+    "qwen4-max"
+  ],
+  "run_id": "taskA-5b935b6-20261214-max",
+  "provider": "dashscope.aliyuncs.com",
+  "system": "Solve the math problem. Show your working briefly. On a new line write FINAL: followed by only the integer answer.",
+  "sampling": "provider defaults",
+  "seed": 4,
+  "batch": 20,
+  "first": 96,
+  "retry": 480,
+  "budgets": [
+    160,
+    256,
+    384
+  ],
+  "dataset_hash": "ef362a2bcf5abd67d840ca47670f5880da0d807b1671598b659ab1eacf48f551",
+  "logical_calls": 2065,
+  "successful_inputs": 243368,
+  "successful_outputs": 281445,
+  "cumulative_run_status": {
+    "TimeoutError": 2,
+    "ok": 3865
+  }
+}
