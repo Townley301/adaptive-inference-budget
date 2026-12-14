@@ -1,0 +1,11 @@
+.env*
+*.key
+.deepseek-key
+*.sqlite*
+*.db
+__pycache__/
+.venv/
+runs/
+.DS_Store
+*.log
+*_run.json
