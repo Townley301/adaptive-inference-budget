@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our Work · 固定推理预算</title>
+<style>
+:root{color-scheme:light;--ink:#172e34;--paper:#f4f3ed;--panel:#fffefa;--line:#d9dfd8;--green:#076951;--light:#e2f1e9;--red:#963a2d;--dim:#4d6268}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1190px;padding:25px 32px;margin:auto}
+header,footer,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid var(--line);padding-bottom:13px}header strong{font-size:21px}
+#badge{font-size:14px;padding:5px 10px;border-radius:6px;background:var(--light);color:var(--green);font-weight:700}
+button,.file{cursor:pointer;color:inherit;border:1px solid var(--line);border-radius:7px;background:var(--panel);font:inherit;font-weight:650;padding:7px 13px}button:disabled{opacity:.45;cursor:default}button:focus-visible,.file:focus-within{outline:3px solid #ae6918;outline-offset:2px}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+.primary,nav button[aria-current=step]{background:var(--green);color:white;border-color:var(--green)}
+.tools{margin:14px 0 10px;justify-content:flex-start}.status{font-size:14px;color:var(--dim);overflow-wrap:anywhere}nav{display:flex;gap:8px;margin:0 0 15px}nav button{flex:1;text-align:left;font-size:14px}
+article{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 24px;min-height:395px}
+h1,h2,p{margin:0}h1{font-size:clamp(27px,4vw,46px);line-height:1.14;letter-spacing:-.03em}h2{font-size:20px;margin-bottom:5px}.lead{font-size:18px;color:var(--dim);margin:8px 0 14px}.note{margin-top:13px;color:var(--dim);font-size:14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{padding:12px 15px;border:1px solid var(--line);border-radius:8px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:15px 0}.metric{padding:10px 14px;background:var(--light);border-radius:8px;overflow-wrap:anywhere}.metric strong{display:block;font-size:31px;line-height:1.2;font-variant-numeric:tabular-nums}.metric .compact{font-size:19px}.metric span{color:var(--dim);font-size:14px}
+table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}th,td{padding:6px 10px;border-bottom:1px solid var(--line)}th{font-weight:660}.focus{background:var(--light)}.good{color:var(--green);font-weight:720}.bad{color:var(--red);font-weight:720}.callout{margin-top:13px;padding:9px 12px;border-left:3px solid var(--green);background:#edf4ef}.scroll{overflow-x:auto}
+details{margin:9px 0;font-size:14px}summary{cursor:pointer;font-weight:650}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0;max-height:12rem;overflow:auto}
+footer{margin-top:12px;justify-content:flex-start}#position{margin-left:auto;color:var(--dim);font-size:14px}
+.example{margin-top:13px;padding:12px 15px;border:1px solid var(--line);border-radius:8px;background:#f7f8f2}.example strong{display:block;margin-bottom:4px}.example p+p{margin-top:6px}.model-text{color:var(--dim);font-size:14px}.brief{margin-top:12px}.method td:first-of-type{white-space:nowrap}
+@media(max-width:700px){main{padding:14px}nav{flex-wrap:wrap}nav button{flex:0 1 auto}article{padding:15px;min-height:unset}.grid{grid-template-columns:1fr}.metric{padding:8px}.metric strong{font-size:23px}table{min-width:500px}}
+</style>
+</head>
+<body>
+<main>
+<header><strong>Our Work · 固定推理预算</strong><span id="badge">实验流程 · DeepSeek</span></header>
+<div class="tools"><button id="run" class="primary">运行 DeepSeek 实验</button><label class="file">导入运行记录<input id="import" type="file" accept=".json,application/json"></label><button id="save" disabled>保存记录</button><span id="status" class="status" aria-live="polite"></span></div>
+<nav id="tabs" aria-label="演示步骤"></nav>
+<article id="scene" aria-live="polite"></article>
+<footer><button id="play" disabled>播放 60 秒</button><button id="prev" disabled>上一步</button><button id="next" disabled>下一步 →</button><span id="position"></span></footer>
+</main>
+<script type="application/json" id="embedded-design">null</script>
+<script type="application/json" id="embedded-run">null</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const labels = ['题目与研究问题','预算与对照','首轮短答','挑题重做','M0 结果','M1-1 首答状态','M1-2 净收益'];
+const seconds = [9,8,7,8,8,10,10];
+const esc = value => String(value ?? '—').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const number = n => Number(n).toLocaleString('en-US');
+const localServer = location.protocol === 'http:' && location.hostname === '127.0.0.1';
+const design = JSON.parse($('embedded-design').textContent);
+let report = null, step = 0, timer = null, polling = null, requestBusy = false;
+
+function table(head, rows) {
+  return '<div class="scroll"><table><thead><tr>'+head.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+}
+function row(values, highlight=false) {
+  return '<tr'+(highlight?' class="focus"':'')+'><th scope="row">'+values[0]+'</th>'+values.slice(1).map(c=>'<td>'+c+'</td>').join('')+'</tr>';
+}
+function card(title,copy){return '<div class="card"><h2>'+title+'</h2><p>'+copy+'</p></div>';}
+function metric(value,label,compact=false){return '<div class="metric"><strong'+(compact?' class="compact"':'')+'>'+value+'</strong><span>'+label+'</span></div>';}
+function lead(heading,copy){return '<h1>'+heading+'</h1><p class="lead">'+copy+'</p>';}
+function note(copy){return '<p class="callout">'+copy+'</p>';}
+function detail(title,copy){return '<details><summary>'+title+'</summary>'+copy+'</details>';}
+function sample(title,copy){return '<div class="example"><strong>'+title+'</strong>'+copy+'</div>';}
+function answer(value){return value===null?'未解析出整数':esc(value);}
+function state(value){return value==='length'?'达到上限':value==='stop'?'正常结束':esc(value);}
+function rate(value){return new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:1}).format(value);}
+function change(value){
+  return value==='救回'?'<span class="good">救回</span>':value==='改错'?'<span class="bad">改错</span>':esc(value);
+}
+
+function scenes(r, result) {
+  const problems = r.questions;
+  const q3 = problems.find(q=>q.id==='Q3');
+  const classic = ['均分预算','随机重试','截断优先'];
+  const base = [
+    lead('同一笔预算，怎么多答对几题？','给同一个 DeepSeek 模型六道整数题。比较每题均分预算，和先短答、再挑题从头重做。')+
+      '<div class="metrics">'+metric(problems.length,'道固定题目')+metric(number(r.budget),'个生成 token 总上限')+metric(esc(r.model),'答题模型 · 关闭思考模式',true)+'</div>'+
+      sample('Q3 · '+esc(q3.title),'<p>'+esc(q3.zh)+'</p><p class="model-text">实际发给模型：'+esc(q3.question)+'</p>')+
+      detail('展开全部 6 道题（中英文）',problems.map(q=>sample(esc(q.id)+' · '+esc(q.title),'<p>'+esc(q.zh)+'</p><p class="model-text">'+esc(q.question)+'</p>')).join('')),
+    lead('三组策略，预算上限一样','同一批题、同一模型、同一答题提示。每组最多生成 '+number(r.budget)+' token。')+
+      '<div class="method">'+table(['策略','预算怎么花','怎么选题'],[
+        row([classic[0],problems.length+' 题 × '+number(r.uniformCap)+' token','每题只答一次']),
+        row([classic[1],problems.length+' 题 × '+number(r.firstCap)+'，再重试 '+number(r.retryCount)+' 题 × '+number(r.retryCap),'随机挑题，种子 '+esc(r.seed)]),
+        row([classic[2],problems.length+' 题 × '+number(r.firstCap)+'，再重试 '+number(r.retryCount)+' 题 × '+number(r.retryCap),'优先挑首答达到生成上限的题'],true)
+      ])+'</div>'+
+      note('两组重试共享同一份首答。API 返回的生成 token 计入预算，输入 token 单独记录。比较只使用在挑题时已经拿到的信息。'),
+    null, null, null,
+    lead('M1-1 · 哪类首答最容易救回？','用 '+number(r.devCount || design?.devCount || 12)+' 道开发题各跑一次首答和重试，再对独立的六道测试题挑选。')+
+      note('首答按「被截断」「正常结束但没有可解析答案」「正常结束且有可解析答案」分组。优先重试开发集救回率最高的一类。')+
+      '<p class="note">完成 DeepSeek 运行后，这里会显示开发集统计和测试集选题。</p>',
+    lead('M1-2 · 把改错风险也算进去','用相同的开发题和首答分组，按「救回率 − 改错率」挑题。')+
+      note('两种策略使用相同的测试首答、重试设置和 token 上限。')+
+      '<p class="note">完成 DeepSeek 运行后，这里会并排展示两种策略的真实结果。</p>'
+  ];
+  if(!result){
+    base[2]=lead('先跑一遍首答','DeepSeek 对每道原题用最多 '+number(r.firstCap)+' token 答一次。')+
+      sample('以 Q3 为例','<p>'+esc(q3.zh)+'</p><p class="model-text">程序会读取回答原文、可解析的整数和结束状态，再记下生成 token。</p>')+
+      note('首答如果用完生成上限，会标记为「达到上限」。这一页将在运行后显示真实输出。');
+    base[3]=lead('挑题之后，从头重做','随机组与截断优先组各挑 '+number(r.retryCount)+' 道题。每次重试最多 '+number(r.retryCap)+' token。')+
+      '<div class="grid">'+card('随机重试','按固定随机种子选题。')+
+      card('截断优先','如果 Q3 的首答达到上限，它会进入优先队列；并列时按预先打散的顺序选。')+'</div>'+
+      note('重试请求重新发送原题和同一答题提示。程序拿到可解析的新答案就采用，否则保留首答。');
+    base[4]=lead('怎么判分？','程序选完题、生成完重试之后，再用标准答案评分。')+
+      sample('Q3 · 花园步道的标准答案','<p>整个花园 18 × 12 = 216 平方米，里面无步道的部分为 14 × 8 = 112 平方米，步道面积为 <b>104 平方米</b>。</p>')+
+      table(['情况','怎么记录'],[row(['首答错、重试对','救回 1 题']),row(['首答对、重试错','改错 1 题']),row(['重试未给出可解析答案','用首答评分'])])+
+      note('等待 DeepSeek 运行。真实结果将显示各组最终答对数、生成 token、救回数和改错数。');
+    return base;
+  }
+  const {rows,policies}=result;
+  const names={uniform:classic[0],random:classic[1],selective:classic[2]};
+  const capped=rows.filter(q=>q.first.finish==='length').map(q=>q.id);
+  const retryRows=rows.filter(q=>q.random.retry || q.selective.retry);
+  const signature = q => '<strong>'+esc(q.id)+'</strong> '+esc(q.question);
+  base[2] =
+    lead('先收集每道题的首答','随机组和截断优先组看的是同一批首答。')+
+      table(['题号','首答解析结果','生成 token','结束状态'],rows.map(q=>row([esc(q.id),answer(q.first.answer),number(q.first.tokens),state(q.first.finish)],q.first.finish==='length')))+
+      note('首答用了 '+number(r.firstTokens)+' token，还剩 '+number(r.budget-r.firstTokens)+'。每次重试最多 '+number(r.retryCap)+' token。')+
+      detail('查看原题与首答原文',rows.map(q=>'<p>'+signature(q)+'</p><pre>'+esc(q.first.text || '无可见输出')+'</pre>').join(''));
+  base[3] =
+    lead('第二次机会给谁？','先挑题，再给选中的题一次独立的长尝试。')+
+      '<div class="grid">'+card('随机重试',esc(r.randomIds.join('、')))+
+      card('截断优先',esc(r.selectedIds.join('、'))+'<br><small>达到首答上限：'+esc(capped.join('、') || '无')+'。并列或名额未满时按预先打散的顺序选。</small>')+'</div>'+
+      table(['题号','选中的策略','首答','重试答案','标准答案','变化'],retryRows.map(q=>{
+        const branch=q.selective.retry?q.selective:q.random;
+        const strategies=[q.random.retry?classic[1]:null,q.selective.retry?classic[2]:null].filter(Boolean);
+        return row([esc(q.id),strategies.join('、'),answer(q.first.answer),answer(branch.retry.answer),esc(q.gold),change(branch.change)]);
+      }))+
+      note('重试有可解析答案就采用，否则保留首答。标准答案在挑题之后才用于评分。')+
+      detail('查看长重试原文',retryRows.map(q=>{
+        const attempt=q.selective.retry || q.random.retry;
+        return '<p>'+signature(q)+' · '+number(attempt.tokens)+' token</p><pre>'+esc(attempt.text || '无可见输出')+'</pre>';
+      }).join(''));
+  base[4] =
+    lead('比较最终答对多少题','同一笔生成预算上限，结果表记录每种花法的实际用量。')+
+      table(['策略','最终答对','生成 token','输入 token','救回','改错'],Object.entries(names).map(([key,label])=>{
+        const p=policies[key];
+        return row([label,esc(p.correct)+' / '+rows.length,number(p.tokens),p.inputTokens==null?'—':number(p.inputTokens),key==='uniform'?'—':number(p.rescued),key==='uniform'?'—':number(p.spoiled)],key==='selective');
+      }))+
+      detail('查看每题的最终答案',table(['题号','标准答案','均分','随机重试','截断优先'],rows.map(q=>row([esc(q.id),esc(q.gold),answer(q.uniform.answer),answer(q.random.answer),answer(q.selective.answer)]))))+
+      note('这是一轮六题试跑。页面展示实际调用和评分，策略效果将在更大的测试集上比较。');
+  if(result.m1){
+    const {rates,development,selected}=result.m1;
+    const stateName=key=>esc(r.firstStates[key]);
+    const rowsById=new Map(rows.map(q=>[q.id,q]));
+    const picked=key=>esc(selected[key].join('、'));
+    const taggedRate=(s,key)=>rate(s[key])+(s.fallback?'（整体）':'');
+    const fallback=Object.values(rates).some(s=>s.fallback)
+      ?'<p class="note">开发集没有样本的类别使用开发集整体频率。</p>':'';
+    const choices=['m1_status','m1_net'];
+    const choiceNames=['M1-1 · 首答状态','M1-2 · 净收益'];
+    const sameChoice=selected.m1_status.length===selected.m1_net.length && selected.m1_status.every(id=>selected.m1_net.includes(id));
+    base[5] =
+      lead('M1-1 · 哪类首答最容易救回？','先用 '+development.length+' 道开发题估计各类首答的救回率，再用这张表给测试题排序。')+
+      table(['首答状态','开发题数','救回题数','救回率'],Object.entries(rates).map(([key,s])=>row([stateName(key),number(s.n),number(s.rescued),taggedRate(s,'rescueRate')])))+
+      note('选中 '+picked('m1_status')+'。救回率 = 从错变对的题数 ÷ 该类别所有开发题数。')+fallback+
+      detail('查看开发题逐题评分',table(['题目','首答状态','首答','重试后采用','标准答案','变化'],development.map(q=>row([esc(q.id)+' · '+esc(q.title),stateName(q.state),answer(q.firstAnswer),answer(q.finalAnswer),esc(q.gold),change(q.change)]))));
+    base[6] =
+      lead('M1-2 · 把改错风险也算进去','按「救回率 − 改错率」排序。两组共享首答，每组重试 '+r.retryCount+' 题，生成上限都是 '+number(r.budget)+' token。')+
+      table(['首答状态','救回率','改错率','净收益'],Object.entries(rates).map(([key,s])=>row([stateName(key),taggedRate(s,'rescueRate'),taggedRate(s,'spoilRate'),taggedRate(s,'netRate')])))+
+      '<div class="brief">'+table(['策略','重试题目','最终答对','生成 token','救回 / 改错'],choices.map((key,i)=>{
+        const p=policies[key];
+        return row([choiceNames[i],picked(key),esc(p.correct)+' / '+rows.length,number(p.tokens),number(p.rescued)+' / '+number(p.spoiled)],i===1);
+      }))+'</div>'+
+      note(sameChoice?'这轮两个规则选中了相同的题。这一轮还看不出考虑改错风险会带来多少变化。':'这轮两种规则选题不同。可以通过逐题结果查看收益来自救回更多题，还是少改错。')+
+      detail('查看所选测试题及重试结果',table(['策略','题号','首答状态','首答','重试答案','标准答案','变化'],choices.flatMap((key,i)=>selected[key].map(id=>{
+        const q=rowsById.get(id),p=q[key];
+        return row([choiceNames[i],esc(id),stateName(q.firstState),answer(q.first.answer),answer(p.retry.answer),esc(q.gold),change(p.change)]);
+      }))))+
+      detail('展开算例 · 两个规则何时会选不同的题？','<p>A 类救回率 60%、改错率 30%，净收益 30%。B 类救回率 40%、改错率 0%，净收益 40%。M1-1 会先选 A 类，M1-2 会先选 B 类。</p><p class="note">这组数字只用于解释规则。</p>');
+  }
+  return base;
+}
+
+function show(target) {
+  step=Math.min(Math.max(target,0),labels.length-1);
+  $('scene').innerHTML=(report || design)?scenes(report || design,report)[step]:
+    lead('DeepSeek 实验','请打开 our_work_replay.html，或启动本地实验页面。');
+  [...$('tabs').children].forEach((button,i)=>{button.disabled=!(report || design);button.setAttribute('aria-current',i===step?'step':'false');});
+  $('prev').disabled=!(report || design) || step===0;
+  $('next').disabled=!(report || design) || step===labels.length-1;
+  $('play').disabled=!(report || design);
+  $('save').disabled=!report;
+  $('position').textContent=(report || design)?'第 '+(step+1)+' 步 / 共 '+labels.length+' 步':'';
+}
+
+function stop(){
+  clearTimeout(timer);timer=null;$('play').textContent='播放 60 秒';
+}
+function move(target){stop();show(target);}
+function schedule(){
+  timer=setTimeout(()=>{if(step===labels.length-1){stop();return;}show(step+1);schedule();},seconds[step]*1000);
+}
+function load(data,live){
+  if(data?.schema!==2 || data.provider!=='deepseek' || !Array.isArray(data.rows) || !data.rows.length || !data.policies || !Array.isArray(data.randomIds) || !Array.isArray(data.selectedIds)) throw new Error('请选择本 demo 导出的 DeepSeek 运行记录。');
+  scenes(data,data);
+  report=data;
+  $('badge').textContent=(live?'实时运行结果':'已保存的运行记录')+' · '+data.source;
+  $('status').textContent=live?'已完成本轮调用和评分，已保存离线 HTML。':'可以离线回放。';
+  move(0);
+}
+function setBusy(busy){requestBusy=busy;$('run').disabled=!localServer || busy;}
+async function status(){
+  try{
+    const response=await fetch('/api/status',{cache:'no-store'});
+    if(!response.ok)throw new Error('无法读取运行状态。');
+    const data=await response.json();
+    if(data.status==='running'){
+      setBusy(true);
+      $('status').textContent=data.phase+' · '+data.done+' / '+data.total;
+      polling=setTimeout(status,500);
+    } else {
+      setBusy(false);
+      if(data.status==='ready')load(data.report,true);
+      if(data.status==='error')$('status').textContent=data.message;
+      if(data.status==='idle')$('status').textContent='填好本地 API key 后点击运行。';
+    }
+  } catch(error){setBusy(false);$('status').textContent=error.message;}
+}
+$('run').addEventListener('click',async()=>{
+  if(!localServer || requestBusy)return;
+  setBusy(true);clearTimeout(polling);stop();
+  $('status').textContent='连接模型…';
+  try{
+    const response=await fetch('/api/run',{method:'POST'});
+    if(!response.ok && response.status!==409)throw new Error('无法启动实验。');
+    await status();
+  }catch(error){setBusy(false);$('status').textContent=error.message;}
+});
+$('import').addEventListener('change',async event=>{
+  try{const file=event.target.files[0];if(file)load(JSON.parse(await file.text()),false);}
+  catch(error){$('status').textContent=error.message;}
+  finally{event.target.value='';}
+});
+$('save').addEventListener('click',()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)+'\n'],{type:'application/json'}));
+  const link=document.createElement('a');link.href=url;link.download='deepseek_run.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+labels.forEach((label,i)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>move(i));$('tabs').append(button);});
+$('prev').addEventListener('click',()=>move(step-1));
+$('next').addEventListener('click',()=>move(step+1));
+$('play').addEventListener('click',()=>{if(timer!==null){stop();return;}show(0);$('play').textContent='停止播放';schedule();});
+document.addEventListener('keydown',event=>{
+  if((report || design) && !['INPUT','TEXTAREA'].includes(event.target.tagName)){
+    if(event.key==='ArrowRight')move(step+1);
+    if(event.key==='ArrowLeft')move(step-1);
+  }
+});
+$('run').hidden=!localServer;
+setBusy(false);show(0);
+const embedded=JSON.parse($('embedded-run').textContent);
+if(embedded)load(embedded,false);
+if(localServer)status();
+else if(!embedded)$('status').textContent='可离线看完整流程；运行后本页会自动更新记录。';
+const requested=Number(new URLSearchParams(location.search).get('step'));
+if((report || design) && Number.isInteger(requested) && requested>0)show(requested-1);
+</script>
+</body>
+</html>

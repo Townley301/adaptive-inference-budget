@@ -1,0 +1,2 @@
+budget_per_question,mode,left,right,batches,questions,accuracy_delta_pp,ci_low_pp,ci_high_pp,generated_token_delta
+256,paired_strategy,continue,restart,16,311,2.8938906752411575,0.6622516556291391,5.466237942122186,-8855

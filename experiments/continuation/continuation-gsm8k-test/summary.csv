@@ -1,0 +1,3 @@
+budget_per_question,mode,policy,batches,questions,correct,total_budget,generated_tokens,input_tokens,retried,rescued,spoiled,accuracy
+256,paired_strategy,restart,10,200,178,51200,25782,24274,66,57,0,0.89
+256,paired_strategy,continue,10,200,181,51200,20574,33556,66,60,0,0.905
