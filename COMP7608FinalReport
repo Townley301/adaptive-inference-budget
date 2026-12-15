@@ -1,0 +1,1568 @@
+% COMP7608 | Single file | Overleaf: pdfLaTeX, compile twice. Edit team below.
+% All measured plots are vector graphics generated from embedded data.
+% Archive paths below refer to COMP7608_Archive. Do not add pilot-results.
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=25mm,headheight=15pt]{geometry}
+
+\usepackage{amsmath,booktabs,graphicx,xcolor,tikz}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{ink}{HTML}{18334A}
+\definecolor{sea}{HTML}{00796D}
+\definecolor{rust}{HTML}{BA542B}
+\definecolor{slate}{HTML}{53697B}
+\newcommand{\team}{%
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}ll@{}}
+Zhao Chihao (3036842181) & Zhang Mengliang (3036842442) & Sang Zitong (3036841321)\\
+Liu Yifeng (3036842258) & Wang Qifa (3036841618) & Shi Chenyang (3036842143)
+\end{tabular*}}
+\newcommand{\dsmodel}{DeepSeek-V4.1-Flash-1214}
+\makeatletter
+\newcommand{\captionof}[2]{\def\@captype{#1}\caption{#2}}
+\makeatother
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.14}
+\titleformat{\section}{\large\bfseries\color{ink}}{\thesection}{.6em}{}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\titleformat{\subsection}{\normalsize\bfseries\color{sea}}{\thesubsection}{.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{2pt}
+\hypersetup{pdftitle={When Is a First Answer Worth Its Cost?},pdfsubject={Adaptive inference under a shared token budget}}
+\makeatletter
+\def\ps@report{\def\@oddhead{\footnotesize\color{slate}COMP7608\quad /\quad Adaptive inference under a shared token budget\hfil\thepage}\let\@evenhead\@oddhead\let\@oddfoot\@empty\let\@evenfoot\@empty}
+\makeatother
+\pagestyle{report}
+\setlength{\abovecaptionskip}{4pt}
+\newcommand{\lead}[1]{\textbf{\color{sea}#1}}
+\newenvironment{panel}{\par\smallskip\noindent\begin{minipage}{\linewidth}\centering\small}{\end{minipage}\par\smallskip}
+% Axes use x=1 cm and y=a panel-specific vertical scale.
+\newcommand{\axes}[2]{%
+\foreach \y in {#1}{\draw[slate!18] (0,\y)--(12,\y);\node[left] at (0,\y){\y};}
+\foreach \x/\labeltext in {#2}{\node[below] at (\x,0){\labeltext};}}
+
+\linespread{1.09}\begin{document}
+\thispagestyle{plain}
+{\small\color{sea}COMP7608 \quad FINAL REPORT \hfill \textbf{Group 44}}\par
+{\Large\bfseries\color{ink}When Is a First Answer Worth Its Cost?\par}
+{\large Adaptive Inference under a Shared Token Budget}\par
+{\small\team}\par
+
+\lead{Abstract.} A first answer can tell us which problems to retry. Is it
+worth spending tokens to get one? At the same retry count, using first-answer
+features alongside the question yielded 26--30 more correct answers on 311
+MATH problems at a budget of 256 tokens per item. In a separate five-draw
+study, continuing incomplete answers beat restarting by 8.2--15.1 percentage
+points (pp). Across all questions, however, selective probing at our default
+cost penalty gained just 1.4 pp over direct allocation on \dsmodel{},
+0.3 pp on Qwen4-35B-A3B and 0 pp on Qwen4-Max.
+
+\section{Motivation and related work}
+At 256 output tokens, accuracy on GSM8K was already 95.6\%, while accuracy
+on harder problems was just 29.6\% (Figure~1). A shared budget lets us spend
+tokens left over from short solutions on longer ones. Snell et al.~\cite{snell}
+found that the best use of extra computation depends on problem difficulty.
+Damani et al.~\cite{damani} allocate samples across questions, while Zuo and
+Zhu~\cite{zuo} update priorities as answers arrive. We ask when the information
+in a first answer justifies spending part of the batch budget to obtain it.
+
+% Source: experiments/offline/m2/pilot_curve.csv. Five samples per item.
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=.032cm,font=\footnotesize]
+\axes{0,25,50,75,100}{0/64,3/128,6/256,9/512,12/1024}
+\node[above right] at (0,102){Accuracy (\%)};
+\node[below] at (6,-12){Output cap per call (tokens, log scale)};
+\draw[sea,thick] plot[mark=*,mark size=1.5pt] coordinates {(0,30.6)(1.755,60.6)(3,78)(3.966,89.2)(6,95.6)(7.755,94.6)(9,96.2)(10.755,95.8)(12,95.4)};
+\draw[rust,thick,dashed] plot[mark=square*,mark size=1.5pt] coordinates {(0,1.2)(1.755,4)(3,8.8)(3.966,16.8)(6,29.6)(7.755,42.8)(9,54.8)(10.755,66.6)(12,76)};
+\node[sea] at (8,83){GSM8K};
+\node[rust] at (9,38){Hard math};
+\end{tikzpicture}
+\captionof{figure}{\dsmodel{}, 100 questions per group and five draws per question. Above 256 tokens, accuracy levels off on GSM8K but keeps rising on hard math.}
+\end{panel}
+
+\section{Experimental design}
+We refer to \dsmodel{} (API identifier \texttt{deepseek-flash}), Qwen4-35B-A3B
+and Qwen4-Max as Flash, 35B and Max. We disabled thinking mode and fitted
+each allocation rule to that model's development responses. A math answer
+counts as correct only if we can extract an integer that matches the reference.
+
+Policies shared cached responses but could not see test labels or the outcomes
+of unselected retries. RQ1--2 use one draw per question and cap. The five-draw
+study reuses one development sample. We count only the calls each policy selects.
+
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrl@{}}
+\toprule
+Study & Development & Evaluation & Purpose \\
+\midrule
+GSM8K \cite{gsm} & 400 & 200 & Short arithmetic problems \\
+MATH \cite{math} & 255 & 311 & Integer-answer subset of MATH-500 \\
+Additional math sets & 655 & 1,000 + 200 & New GSM8K and hard math items \\
+Repeated probe study & 200 & 100 + 100 & Five draws on a subset of the new items \\
+\bottomrule
+\end{tabular*}
+\captionof{table}{MATH uses training items for development and integer answers from MATH-500 for evaluation. The last two rows reuse development items. Draws do not add distinct questions.}
+\end{panel}
+
+\clearpage
+\section{What the allocator knows and what it can spend}
+Each batch of $n\leq20$ questions shares $nB$ output tokens. At $B=256$,
+20 questions get 5,120 tokens. If a 480-token call ends after 120, the batch
+still has 5,000. We count inputs separately unless stated otherwise. The
+value-of-computation question~\cite{hay} is whether the next call helps enough
+to justify spending tokens that later questions could use.
+
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}ll@{}}
+\toprule
+Stage & Decision & Evidence available at that point\\
+\midrule
+M0 & Split evenly or retry by a simple rule? & Budget, random order or truncation\\
+M1 & Which response state goes first? & Fixes and losses by state\\
+M2 & Which individual answer merits a retry? & Question and first response\\
+M3 & Which policy or initial cap fits? & Task calibration or question features\\
+M4 & Is a probe worth paying for? & Estimated outcomes of complete paths\\
+\bottomrule
+\end{tabular*}
+\captionof{table}{Each stage changes a decision. M1 and M2 always start short. M3 can start long. M4 can also reserve a follow-up before seeing the answer.}
+\end{panel}
+
+\subsection{M0: equal caps, random retries and truncation priority}
+M0-Uniform gives each item one call capped at $B$. M0-Random starts everyone
+at 96 tokens and retries in random order. M0-Truncated moves responses that
+hit the cap to the front. Both reserve 480 tokens per retry and keep the
+original answer if the retry cannot be parsed.
+
+\subsection{M1: which response states merit another call?}
+A response that hits the cap counts as truncated. Otherwise it is parsed
+or unparsed. Among development attempts in state $s$, let $f_s$ be the
+fraction a retry fixes and $h_s$ the fraction it changes from right to wrong.
+M1-Rescue ranks by $f_s$ and M1-Net by $f_s-h_s$. We break ties with a shared
+seed and use pooled estimates for unseen states.
+
+\subsection{M2 and M2+: which items within a state should go first?}
+M2 compares each question to up to 30 development neighbors in its state.
+The features are question length, counts of numbers and arithmetic operators,
+response tokens and characters, counts of line breaks and equals signs, and
+an indicator for a parsed answer. We use $\log(1+x)$ and scale distances by
+development standard deviations. If $Y_j$ is the change in correctness after
+retrying neighbor $j$ and $g_j$ its retry output length, the priority is
+\[ s_{\rm M2}(i)=\frac{\sum_{j\in N_i}Y_j}{\sum_{j\in N_i}g_j}. \]
+M2 spends the remaining budget in descending order while a 480-token retry
+fits. M2+ stops at nonpositive scores and accepts 384, 256 or 160 when 480
+will not fit. Both allow at most one retry per item.
+
+\subsection{Two single-call baselines we designed for this study}
+These baselines sit outside M0 and M1. Both reserve 96 tokens per later item
+and choose the largest feasible cap from 96, 160, 256, 384 and 480. Only the
+order differs.
+
+\lead{Shortest First} sorts by increasing question length in characters.
+This heuristic needs no development data.
+
+\lead{Routing} uses character count, digit-group count and the total count of
+$+, -, *, /, =$. With M2's log transform and scaling, it finds the 30 nearest
+development questions $N_i$. For correctness $c$ and actual output length $g$
+at each cap, it ranks by decreasing gain per extra token:
+\[s_{\rm route}(i)=\frac{\sum_{j\in N_i}(c_{j,480}-c_{j,96})}
+{\max\{1,\sum_{j\in N_i}(g_{j,480}-g_{j,96})\}}.\]
+Routing allocates tokens within one model before generation. M2 ranks retries after the first call.
+
+\clearpage
+\section{RQ1. When does adaptive allocation beat an equal split?}
+
+We first ran all 13 policies on the same questions and cached answers for
+each model. The two ridge rankers use either the question alone (Q) or the
+question and first response (Q+F). The fixed rows limit both to the same
+number of retries per batch; RQ2 explains why that matters.
+
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrrr@{}}
+\toprule
+&\multicolumn{3}{c}{GSM8K (200)}&\multicolumn{3}{c}{MATH (311)}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Policy & Flash & 35B & Max & Flash & 35B & Max\\
+\midrule
+
+M0-Uniform & 184 & 187 & 193 & 170 & 160 & 242 \\
+
+Shortest First & 190 & 193 & 195 & 233 & 220 & 288 \\
+
+Routing & 190 & 193 & 195 & 232 & 215 & 288 \\
+
+\midrule
+
+M0-Random & 190 & 193 & 195 & 167 & 158 & 258 \\
+
+M0-Truncated & 190 & 193 & 195 & 170 & 162 & 272 \\
+
+M1-Rescue & 190 & 193 & 195 & 170 & 162 & 272 \\
+
+M1-Net & 190 & 193 & 195 & 170 & 162 & 272 \\
+
+M2 & 190 & 193 & 195 & 212 & 197 & 283 \\
+
+M2+ & 190 & 193 & 195 & 214 & 200 & 287 \\
+
+\midrule
+
+Ridge Q & 190 & 193 & 195 & 193 & 158 & 250 \\
+
+Ridge Q+F & 190 & 193 & 195 & 207 & 193 & 281 \\
+
+\midrule
+
+Ridge Q (fixed) & 147 & 165 & 185 & 121 & 120 & 181 \\
+
+Ridge Q+F (fixed) & 167 & 188 & 195 & 151 & 149 & 207 \\
+
+\bottomrule
+\end{tabular*}
+\captionof{table}{Correct answers at $B=256$. Read down each column. Only the last two rows match retry counts. The three single-call policies at the top make one call per question.}
+\end{panel}
+On Flash, Routing solved 62 more MATH problems than M0-Uniform. Each made
+311 calls and used 28,344 input tokens. Routing spent more of the output
+allowance (76,597 versus 57,127 tokens). Shortest First solved one more
+problem than Routing without fitting a model.
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=.08cm,font=\footnotesize]
+\foreach \y in {30,40,50,60,70,80}{\draw[slate!18](0,\y)--(12,\y);\node[left] at (0,\y){\y};}
+\foreach \x/\b in {0/160,5.143/256,12/384}{\node[below] at (\x,30){\b};}
+\node[below] at (6,24){Mean generation allowance per question};
+\node[above right] at (0,81){Accuracy (\%)};
+\draw[slate,thick] plot[mark=triangle*] coordinates {(0,38.91)(5.143,54.66)(12,65.59)};
+\draw[rust,thick] plot[mark=square*] coordinates {(0,41.48)(5.143,68.17)(12,75.24)};
+\draw[ink,thick,dashed] plot[mark=o,mark size=3pt] coordinates {(0,51.77)(5.143,74.92)(12,75.24)};
+\draw[sea,thick] plot[mark=*] coordinates {(0,58.20)(5.143,74.60)(12,75.24)};
+\node[slate] at (6,50){M0-Uniform};
+\node[rust] at (6.6,65){M2};
+\node[ink] at (8.5,81){Shortest First (dashed)};
+\node[sea] at (2,71){Routing};
+\end{tikzpicture}
+\captionof{figure}{MATH accuracy on a fresh sample from \dsmodel{}. Routing leads at $B=160$. At $B=384$, all three adaptive methods solve 234 of 311 problems.}
+\end{panel}
+
+On the original 200 GSM8K items at $B=256$, M2, Routing and Shortest
+First tied within each model: 190 correct on Flash, 195 on Max and 193 on
+35B, versus 184, 193 and 187 for M0-Uniform. Yet M2 used 400 calls rather than
+200. On Flash, M2 consumed 73,308 total tokens and Routing used 39,974.
+The retry order made no difference because M2 could retry every item.
+
+\clearpage
+\section{RQ2. Does the first answer improve retry selection?}
+We fitted two ridge regressions~\cite{ridge} to predict retry gains, using the same first attempts, each
+capped at 96 tokens. Both predict how a retry changes the score: $+1$ if it
+corrects a mistake, $-1$ if it spoils a correct answer and 0 otherwise.
+One uses only question length and the counts of numbers and operators. The
+other also uses the response length in tokens, whether the model hit the cap
+and whether we could parse an answer. We standardized the features on the
+development set and used a ridge penalty of 10. If the first pass used $G$
+tokens, each ranker retried the top $\min(n,\lfloor(nB-G)/480\rfloor)$ items.
+
+% Source: All_models_new_DS.csv, math, ridge_q_fixed and ridge_first_fixed.
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+Model & Retries & Question only & With first & Gain (pp) & 95\% interval \\
+\midrule
+Flash & 95 & 121 & 151 & +9.65 & [7.19, 12.19] \\
+Qwen4-Max & 104 & 181 & 207 & +8.36 & [4.97, 11.90] \\
+Qwen4-35B-A3B & 99 & 120 & 149 & +9.32 & [6.11, 12.22] \\
+\bottomrule
+\end{tabular*}
+\captionof{table}{MATH correct out of 311 at $B=256$. We resample 16 paired batches 4,000 times, weighting by question count. Intervals are in pp.}
+\end{panel}
+
+First-answer features improved accuracy for every model at $B=160$, 256 and
+384. All nine paired intervals exclude zero. The selected retries varied in
+length: at $B=256$, total token use rose from 78,250 to 84,162 on Flash
+but fell from 104,995 to 94,735 on Max.
+
+\subsection{Where M2 gains over state-based selection}
+
+On Flash, 65 short answers were correct. M1-Net fixed 105 errors in 154
+retries. M2 fixed 147 in 175 retries. Neither spoiled a correct answer.
+Both the order and the number of retries changed. On Max, M2+ solved four
+more problems than M2 despite retrying 29 fewer items.
+
+\subsection{Does dividing by predicted cost help?}
+We tested this separately on the earlier Flash sample. At $B=256$, M2
+solved 62.06\% of MATH versus 61.41\% for ranking by predicted gain alone.
+The two-question difference had a paired interval of $[-0.63,1.99]$ pp.
+Across 30 regroupings of 20 items per batch, M2 won 10 times, tied 7 and
+lost 13. In contrast, it beat state-based M1 in all 90 regroupings across
+batch sizes 10, 20 and 40. Regrouping reuses answers. The stronger evidence
+is for distinguishing items within a state, not for the cost denominator.
+
+\subsection{Does the advantage survive a different sampling rule?}
+We adapted ELIM~\cite{zuo} to stop at confidence 0.97. A local scorer
+estimates correctness from up to 30 similar development questions, assigning
+zero to unparseable answers. With 96 tokens first and 480 on retry, replacing
+only ELIM's order with M2's yielded 11 more correct MATH answers on Max and
+36 on 35B at $B=256$.
+
+When both calls had the same cap, all eight paired intervals for M2 minus
+ELIM included zero. We allowed $n+\lfloor n/2\rfloor$ calls per batch and
+used the same scorer to select answers. Ada-BoK~\cite{damani} ranked second
+samples by $p(1-p)$ for estimated success probability $p$. Coverage counts
+items with at least one correct candidate~\cite{brown}.
+
+\begin{panel}
+\begin{tabular*}{.96\linewidth}{@{}l@{\extracolsep{\fill}}rrrrrr@{}}
+\toprule
+&\multicolumn{3}{c}{Max}&\multicolumn{3}{c}{35B}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Policy & Correct & Covered & Calls & Correct & Covered & Calls\\
+\midrule
+One sample &288&288&311&227&227&311\\
+Random &291&292&466&234&235&466\\
+Ada-BoK &291&292&466&239&239&466\\
+ELIM &294&294&436&241&242&456\\
+Equal-cap M2 &294&295&466&244&244&466\\
+\bottomrule
+\end{tabular*}
+\captionof{table}{MATH, 480 tokens per attempt. ELIM matched M2 on Max with 30 fewer calls. Equal call allowances do not fix the total number of tokens.}
+\end{panel}
+
+\clearpage
+
+\section{M3: how much should the first call get?}
+M2 gives every problem 96 tokens before deciding which ones to retry. M3
+asks whether a longer first call could avoid a retry. We tried two versions
+on earlier Flash responses. Compare rows within each experiment: even on
+the same questions, a new draw can change the baseline.
+
+\subsection{Known task: choose one policy for the whole batch}
+On 100 GSM8K and 60 MATH calibration questions, we measured M0-Uniform's
+mean output at each $B$. We rounded down, with a floor of 96, to set a
+smaller allowance $b$ for Routing. Across 100 shuffled calibration orders,
+M3 chose Routing only if it solved more problems on average at $b$ than
+M0-Uniform did at $B$. We froze that choice before testing.
+
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrlrrr@{}}
+\toprule
+Task & $B$ & $b$ & Choice & M0-Uniform (\%) & M3 (\%) & Tokens (U / M3)\\
+\midrule
+GSM8K &160&96&M0-Uniform&81.50&81.50&35,510 / 35,510\\
+GSM8K &256&96&M0-Uniform&93.00&93.00&37,647 / 37,647\\
+GSM8K &384&96&M0-Uniform&95.00&95.00&38,394 / 38,394\\
+MATH &160&131&Routing&37.94&42.77&70,831 / 68,465\\
+MATH &256&183&Routing&49.52&56.91&87,868 / 84,801\\
+MATH &384&235&Routing&64.63&67.52&103,886 / 100,053\\
+\bottomrule
+\end{tabular*}
+\captionof{table}{Task-level M3. $b$ is the calibrated allowance for Routing even when the rule chooses M0-Uniform (U). Totals include inputs. The two policies need not spend equal amounts.}
+\end{panel}
+
+At $B=256$ on MATH, Routing solved 23 more problems with 3,067 fewer total
+tokens. On GSM8K the 96-token floor left no room to vary the cap. M3 kept
+M0-Uniform at all three budgets.
+
+\subsection{Mixed tasks: choose a cap for each question, then repair failures}
+We shuffled 200 GSM8K and 311 MATH items together and hid the task labels.
+In Routing order, M3 estimates the chance of a correct 96-token answer from
+30 neighbors in the pooled development set. At 50\% or above it gives 96
+tokens. From 20\% to below 50\% it allows up to 256. Below 20\% it gives
+the largest feasible cap. After everyone has answered, M3 spends any balance
+on larger retries for truncated responses with no parsed integer.
+
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrrrr@{}}
+\toprule
+&\multicolumn{3}{c}{Correct / 511 by $B$}&\multicolumn{4}{c}{Breakdown at $B=256$}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-8}
+Policy & 160 & 256 & 384 & GSM8K & MATH & Calls & Tokens\\
+\midrule
+
+M0-Uniform & 281 & 340 & 391 & 186 & 154 & 511 & 125,515 \\
+
+Shortest First & 339 & 413 & 414 & 189 & 224 & 511 & 151,227 \\
+
+Routing & 377 & 413 & 414 & 189 & 224 & 511 & 151,170 \\
+
+M3 first pass & 287 & 292 & 292 & 151 & 141 & 511 & 129,017 \\
+
+M3 with retries & 298 & 398 & 414 & 188 & 210 & 651 & 176,622 \\
+
+\bottomrule
+\end{tabular*}
+\captionof{table}{Item-level M3. Each batch shares one output allowance across tasks. Tokens include inputs. The first-pass row removes retries while keeping the same initial caps.}
+\end{panel}
+At 256, retries recovered 106 answers, but M3 still solved 15 fewer problems
+than Routing and spent 25,452 more tokens. Fourteen of the 15 missing
+answers came from MATH. A short first call often left too much work for later.
+
+\lead{Where M3 runs into trouble.} Suppose a question has a 60\% chance of
+a correct short answer. M3 gives it 96 tokens. If that answer ends mid-equation,
+M3 must wait to see whether the batch has tokens left. M4 asks before the
+first call whether to reserve a follow-up or simply answer once.
+
+\clearpage
+\section{RQ3. M4: is it worth paying for a first answer?}
+\lead{Direct} uses the question alone to choose a cap of 96 or 480 tokens.
+\lead{M4} has a third option: start with a 96-token probe and make a second
+call only if the response is truncated or unparseable. For a question $x$
+we score each feasible action $a$ by its expected utility:
+\[ U_\lambda(a\mid x)=\widehat{P}(\mathrm{correct}\mid x,a)
+-\lambda\,\widehat{E}[T_{\mathrm{in}}+T_{\mathrm{out}}\mid x,a]/1000. \]
+We estimate accuracy and token use from the 30 nearest development questions
+after log-transforming and standardizing the three question features from RQ2.
+The penalty $\lambda$ (default 1) sets how much accuracy we would trade for
+1,000 tokens. M4 probes only if the probe scores higher than both direct options
+and at least 576 tokens remain after reserving 96 for each later question.
+
+Return to the question with a 60\% chance of a correct short answer.
+Suppose a long call costs 300 tokens on average and
+solves 80\% of similar problems. A probe plus any follow-up costs 400 and
+solves 85\%. At $\lambda=1$, the long call wins: $0.80-0.30=0.50$ versus
+$0.85-0.40=0.45$. These illustrative costs include both prompts when a
+second call is needed. If a direct short answer costs 150 tokens, its score
+is $0.60-0.15=0.45$. M4 chooses one long call where M3 would start short.
+
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}ll@{}}
+\toprule
+Policy & Before the first call & If the probe is incomplete\\
+\midrule
+Direct & Short or long, no probe & No follow-up\\
+M4-Restart & Compare both with a probe & Send the original question again\\
+M4-Continue & Compare both with a probe & Include the unfinished solution\\
+M4-Hybrid & Compare all four options & Restart or continue as planned\\
+All-Continue & Start every item short & Continue if the budget allows\\
+\bottomrule
+\end{tabular*}
+\captionof{table}{The 96-token direct answer is final even if it ends early. A probe has the same first cap but reserves the option to make a second call. Hybrid chooses the follow-up type from development data before observing the test response.}
+\end{panel}
+
+\subsection{When does a probe pay off?}
+On the additional Flash questions at $B=256$, Direct and M4-Restart each
+solved 967 of 1,000 GSM8K and 87 of 200 hard problems. M4 probed just twice,
+both on GSM8K. One probe saved five tokens and the other cost 171 extra.
+Neither changed the score. For the next comparison we drew fresh responses
+on 100 questions per task and fitted the policies on 200 development items.
+
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrrr@{}}
+\toprule
+&\multicolumn{2}{c}{Flash}&\multicolumn{2}{c}{35B}&\multicolumn{2}{c}{Max}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Policy & Acc. & Tokens & Acc. & Tokens & Acc. & Tokens\\
+\midrule
+
+Direct & 72.8 & 60,123 & 72.0 & 66,625 & 91.0 & 55,294 \\
+
+M4-Restart & 72.8 & 60,123 & 72.0 & 66,625 & 91.0 & 55,294 \\
+
+M4-Continue & 74.2 & 62,363 & 72.3 & 68,201 & 91.0 & 55,294 \\
+
+M4-Hybrid & 74.2 & 62,363 & 72.3 & 68,201 & 91.0 & 55,294 \\
+
+\midrule
+
+All-Restart & 68.3 & 72,852 & 66.9 & 80,692 & 89.7 & 74,456 \\
+
+All-Continue & 83.1 & 88,927 & 78.9 & 97,590 & 95.3 & 83,843 \\
+
+All-Hybrid & 73.2 & 77,803 & 71.9 & 88,639 & 92.1 & 77,757 \\
+
+\bottomrule
+\end{tabular*}
+\captionof{table}{Five-draw means per 200 questions at $B=256$: accuracy (\%) and total input plus output tokens. All policies in the bottom group start every question short and follow up when feasible.}
+\end{panel}
+M4-Restart never probed. In contrast, M4-Continue made 11.2 probes per draw
+on Flash and 11 on 35B. Max chose none. Probing every question gave the
+highest scores with continuation, but on Flash it used 48\% more tokens
+than Direct. Would the advantage survive a cap that counted both prompts?
+
+\clearpage
+\section{RQ4. Does continuing partial work change the decision?}
+Unlike Self-Refine~\cite{refine}, we did not request a separate critique.
+We sent back the question and partial answer and asked the model to finish
+the solution, correcting mistakes as needed.
+The partial answer therefore counts toward the second call's input. We drew
+five responses per question for each of 200 questions, averaged the paired
+differences across draws within each batch and resampled the ten batches 4,000 times.
+
+% Source: pilot_allocation.csv, repeat, k=96 and m4_continue/results/5draw.
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+Model & Direct & M4 continue & Gain [95\% interval] & Follow-ups & Total tokens (D / M4) \\
+\midrule
+Flash & 72.8 & 74.2 & $+1.4\ [0.4,2.6]$ & 9.4 & 60,123 / 62,363 \\
+Qwen 35B & 72.0 & 72.3 & $+0.3\ [-0.2,1.0]$ & 7.8 & 66,625 / 68,201 \\
+Qwen Max & 91.0 & 91.0 & $0.0\ [0.0,0.0]$ & 0 & 55,294 / 55,294 \\
+\bottomrule
+\end{tabular*}
+\captionof{table}{Mean accuracy (\%), gain (pp), second calls and total tokens per 200 items at $B=256$. M4 restart made no probes and matched Direct on all three models.}
+\end{panel}
+
+On Flash, selective continuation cost 3.7\% more tokens than Direct. The
+interval for 35B includes zero. On Max the two policies made identical calls.
+Hybrid matched selective continuation on all three models.
+
+How much of the gain over M2 came from continuation? On the same five draws,
+M2 reached 68.4\% on 35B and 89.3\% on Max. Switching to Direct accounted
+for 3.6 of the 3.9 pp gain on 35B and the entire 1.7 pp gain on Max.
+
+\subsection{What changes when prompts count against the budget?}
+
+Finally, we charged both input and output against the same batch budget.
+We reserved each prompt's length plus 96 output tokens per question. Before
+probing, we also allowed for a second prompt (original length plus 160 tokens)
+and up to 480 more output tokens.
+
+% Source: pilot_cost.csv. Hard budget includes input and output.
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\footnotesize]
+\axes{0,1,2,3}{0/240,3/280,4.5/300,6/320,9/360,12/400}
+\node[above right] at (0,3.1){Flash: gain over Direct (pp)};
+\node[below] at (6,-.45){Mean total token allowance, including input};
+\foreach \x/\lo/\hi in {3/0/.3,4.5/0/.6,6/.3/2,9/.3/2.2,12/1/3.3}{
+\draw[ink] (\x,\lo)--(\x,\hi);
+\draw[ink] (\x,\lo) ++(-.1,0)--++(.2,0);
+\draw[ink] (\x,\hi) ++(-.1,0)--++(.2,0);}
+\draw[sea,thick] plot[mark=*] coordinates {(0,0)(3,.1)(4.5,.2)(6,1.1)(9,1.2)(12,2.1)};
+\end{tikzpicture}
+\captionof{figure}{M4 continuation versus Direct on \dsmodel{}. Bars show paired 95\% bootstrap intervals. At 320, 360 and 400 tokens, the corresponding gains on 35B were $-0.5,+0.1,-0.2$ pp (all intervals include zero). Max made no probes.}
+\end{panel}
+
+\begin{panel}
+\begin{tabular*}{.98\linewidth}{@{}l@{\extracolsep{\fill}}rrrrrrrrr@{}}
+\toprule
+&\multicolumn{3}{c}{Flash}&\multicolumn{3}{c}{35B}&\multicolumn{3}{c}{Max}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+Total cap & Direct&M4&All&Direct&M4&All&Direct&M4&All\\
+\midrule
+320&71.1&72.2&58.7&67.3&66.8&52.1&90.1&90.1&70.2\\
+360&73.2&74.4&66.0&71.4&71.5&59.5&91.0&91.0&80.0\\
+400&73.5&75.6&72.7&73.9&73.7&64.9&91.0&91.0&85.8\\
+\bottomrule
+\end{tabular*}
+\captionof{table}{Mean accuracy (\%) when both inputs and outputs count. M4 and All use continuation. All falls below Direct in all nine cells, reversing the ordering under an output-only cap.}
+\end{panel}
+
+At a combined cap of 400, All-Continue fell 5.2 pp behind Direct on Max.
+Only 83.2 follow-ups fit per draw, down from 105 under the output-only cap.
+The advantage of probing every item depended on leaving inputs uncharged.
+
+\clearpage
+\section{What changes when we continue?}\label{sec:pairs}
+
+We paired a continuation and a fresh restart for every incomplete first
+attempt, including those M4 would skip. Each had 480 new output tokens.
+A win means only one method answered correctly. We resampled question IDs
+4,000 times, keeping each question's eligible draws together.
+
+\begin{panel}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+Model & Attempts & Continue wins & Restart wins & Gain in pp [95\%] & Parse split \\
+\midrule
+Flash & 680 & 112 & 9 & 15.1 [11.0, 19.6] & 103 / 103 \\
+Qwen 35B & 654 & 105 & 20 & 13.0 [8.7, 17.2] & 83 / 85 \\
+Qwen Max & 525 & 47 & 4 & 8.2 [5.1, 11.8] & 37 / 43 \\
+\bottomrule
+\end{tabular*}
+\captionof{table}{Parse split: net wins when only one answer was parseable, divided by all net wins. The second call has the same output cap but a longer input for continuation.}
+\end{panel}
+Among pairs where both responses yielded a parseable answer, continuation
+recorded 0 net wins on Flash, 2 on 35B and 6 on Max. The main difference
+was how often the model finished with an answer we could score. Because the
+method itself affects which answers we can parse, this comparison cannot
+establish whether continuation improved the reasoning.
+
+\begin{panel}
+\begin{tikzpicture}[x=.44cm,y=.69cm,font=\small]
+\foreach \x in {0,5,10,15,20,25}{\draw[slate!18] (\x,0)--(\x,3.6);\node[below] at (\x,0){\x};}
+\foreach \y/\m/\v/\g in {3/Flash/21.33/0,2/35B/17.44/1.12,1/Max/9.77/0}{
+\node[left] at (-.4,\y){\m};\fill[sea] (0,\y) rectangle (\v,\y+.31);
+\node[right,sea] at (\v,\y+.15){\v};\fill[rust] (0,\y-.38) rectangle (\g,\y-.07);
+\node[right,rust] at (\g,\y-.23){\g};}
+\node[anchor=west,sea] at (0,4.1){Hard math};\node[anchor=west,rust] at (7,4.1){GSM8K};
+\node[anchor=east] at (25,4.1){Gain over restart (pp)};
+\end{tikzpicture}
+\captionof{figure}{Conditional gains by task. The denominators for hard math and GSM8K are 483 and 197 for Flash, 476 and 178 for 35B, and 440 and 85 for Max. The mix of eligible attempts varies across models.}
+\end{panel}
+
+On Flash, continuation solved 341 of 483 hard attempts against 238 for
+restart. Both solved 180 of 197 GSM8K attempts. Across tasks, continuation
+saved 73,044 output tokens but added 95,588 input tokens on the second call.
+
+\subsection{One problem, two outcomes}
+A cylinder of volume 60 circumscribes a
+sphere. The sphere occupies two thirds of the cylinder, so its volume is 40.
+On the first draw, Flash put the cylinder inside the sphere. The continuation
+followed that mistaken premise and ran out of tokens at 480. Starting from
+the question alone, Flash returned 40 in 428 tokens. On the fifth draw,
+the first attempt had already reached $2\pi R^3=60$. This time continuation
+needed only 68 more tokens to return 40, while the restart hit the cap.
+Both methods succeeded on draws 2 and 4 and failed on draw 3.
+
+\subsection{How much does the cost penalty matter?}
+We varied $\lambda$ for both M4-Continue and Direct at $B=256$. On Flash,
+removing the penalty raised probes per draw from 11.2 to 68.2. These are
+exploratory comparisons; we kept the original penalty for the main results.
+
+\begin{panel}
+\begin{tabular*}{.89\linewidth}{@{}l@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+Penalty $\lambda$ & 0 & 0.25 & 0.5 & 1 (default) & 2 \\
+\midrule
+Flash & 6.3 & 6.0 & 4.4 & 1.4 & 0.0 \\
+Qwen 35B & 5.4 & 4.3 & 1.7 & 0.3 & 0.0 \\
+Qwen Max & 1.9 & 1.6 & 0.0 & 0.0 & 0.0 \\
+\bottomrule
+\end{tabular*}
+\captionof{table}{Exploratory accuracy gains (pp). Actual costs varied: at $\lambda=0$, M4 used 72,207 total tokens on Flash, compared with 60,123 for Direct. At $\lambda=2$ no model probed.}
+\end{panel}
+
+\clearpage
+\section{How far do the results travel?}
+\subsection{When the available caps barely change the outcome}
+On a 200-item ARC-Challenge holdout~\cite{arc}, Flash solved 194 on the
+first pass. Retrying only the two incomplete responses matched retrying
+everything (196 correct in 202 versus 400 calls). AIME had the opposite
+problem: at 480 tokens, Flash solved only 2.2\% of AIME 2024 and 4.4\% of
+2025 attempts. At 2,048 tokens it solved 56.7\% and 48.9\%, respectively
+(30 items per year, three draws per cap). Ranking cannot help much if nearly
+every question is already solved or both available caps are too short.
+
+On the earlier Flash sample, switching M2's training task from MATH to
+GSM8K cut MATH accuracy at 256 from 62.06\% to 48.23\%. Wording can also
+affect both allocation and generation~\cite{symbolic}. Padding 100 questions
+changed two M4-Restart decisions but left the score at 72 when answers were
+held fixed. Fresh answers scored 79, so we cannot credit routing alone.
+
+\subsection{How much room is left for better allocation?}
+On the additional Flash sets, we limited Routing to 96 or 480 tokens at
+$B=256$. An oracle kept the same order but used cached outcomes and lengths
+to choose caps by dynamic programming. It still had to reserve each cap
+before a call. On 200 hard problems it solved 111 against Routing's 87.
+On 1,000 GSM8K items the gap was just one (969 versus 968). The bound
+applies only to those two choices in that order.
+
+\subsection{Which questions should go to a stronger model?}
+Following the preference-routing idea in RouteLLM~\cite{route}, we compared
+a learned preference score with the mean gain from switching models among
+30 neighbors. Each question got one 480-token call. Random denotes the
+expected score at the same per-batch quota.
+
+\begin{panel}
+\begin{tabular*}{.96\linewidth}{@{}l@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+Task & Max share & Max calls & Random & Preference & Neighbors\\
+\midrule
+MATH &25\%&77&77.85&84.24&82.96\\
+MATH &50\%&155&82.77&86.82&85.85\\
+MATH &75\%&233&87.69&89.71&90.68\\
+\midrule
+GSM8K &25\%&50&96.75&96.50&96.50\\
+GSM8K &50\%&100&97.00&96.50&97.00\\
+GSM8K &75\%&150&97.25&97.50&97.50\\
+\bottomrule
+\end{tabular*}
+\captionof{table}{Accuracy (\%) at fixed Max quotas. These controls equalize access to Max rather than actual fees or token consumption.}
+\end{panel}
+
+\section{Conclusion and future work}
+We would start with one call and recycle unused tokens. If a first answer
+already exists, use it to rank retries. Paying for a probe is a closer call:
+only Flash showed a clear overall gain at the default penalty. The five-draw
+study covers ten batches with one fixed development sample. The intervals
+do not account for refitting, model updates or multiple comparisons.
+
+\lead{Check the prefix before choosing a follow-up.} The cylinder example
+shows how a model can preserve a mistaken premise~\cite{huang}. We would
+test a step verifier~\cite{lightman} against Hybrid on the same prefixes,
+charge for verification and have reviewers score even unparseable answers.
+
+\lead{Test longer caps.} The AIME results suggest adding 1,024 and 2,048
+tokens to Routing's choices. We would compare adaptive allocation with a
+fixed quota of long calls, counting any losses on easier items in the batch.
+
+\lead{Escalate after a short answer.} At the 50\% quota, preference routing
+solved 270 MATH problems. A cascade~\cite{frugal} could use a 35B prefix to
+choose between keeping it, continuing or escalating to Max. We would compare
+against those 270 solutions at the same Max quota and monetary ceiling.
+
+\clearpage
+\section*{Reproduction notes}
+The file \texttt{All\_models\_new\_DS.csv} contains 234 results across 13 policies,
+three budgets, two tasks and three models. Each model supplied
+655 development items at two caps and 511 test items at five caps. GSM8K
+uses training and test splits; MATH uses PRM800K training items~\cite{lightman}
+and integer-answer MATH-500 items. We shuffled each task with seed 4 and
+used batches of 20, with 11 in the final MATH batch.
+
+Run \texttt{python3 -B supplement.py} in the report directory to regenerate
+the fixed-count estimates, cost sweep and 1,859 eligible pairs. We used
+paired percentile bootstrap intervals~\cite{bootstrap} with 4,000 resamples
+(seed 42), grouping policy outcomes by batch and conditional outcomes by
+question. The separate Qwen paper comparisons used 2,000 batch resamples.
+
+\begingroup\raggedright
+\begin{thebibliography}{99}
+\setlength{\itemsep}{7pt}
+\bibitem{snell} C. Snell, J. Lee, K. Xu and A. Kumar. \href{https://arxiv.org/abs/2408.03314}{Scaling LLM Test-Time Compute Optimally Can Be More Effective than Scaling Model Parameters}. ICLR, 2025.
+\bibitem{damani} M. Damani et al. \href{https://arxiv.org/abs/2410.04707}{Learning How Hard to Think: Input-Adaptive Allocation of LM Computation}. ICLR, 2025.
+\bibitem{zuo} B. Zuo and Y. Zhu. \href{https://proceedings.iclr.cc/paper_files/paper/2026/hash/d8d2c5f79c53a2a685dbdf93f78c5695-Abstract-Conference.html}{Strategic Scaling of Test-Time Compute: A Bandit Learning Approach}. ICLR, 2026.
+\bibitem{gsm} K. Cobbe et al. \href{https://arxiv.org/abs/2110.14168}{Training Verifiers to Solve Math Word Problems}. arXiv:2110.14168, 2021.
+\bibitem{math} D. Hendrycks et al. \href{https://arxiv.org/abs/2103.03874}{Measuring Mathematical Problem Solving With the MATH Dataset}. NeurIPS Datasets and Benchmarks, 2021.
+\bibitem{hay} N. Hay, S. Russell, D. Tolpin and S. E. Shimony. \href{https://proceedings.mlr.press/r10/hay12a.html}{Selecting Computations: Theory and Applications}. UAI, 2012.
+\bibitem{ridge} A. E. Hoerl and R. W. Kennard. \href{https://doi.org/10.1080/00401706.1970.10488634}{Ridge Regression: Biased Estimation for Nonorthogonal Problems}. Technometrics, 12(1):55--67, 1970.
+\bibitem{refine} A. Madaan et al. \href{https://arxiv.org/abs/2303.17651}{Self-Refine: Iterative Refinement with Self-Feedback}. NeurIPS, 2023.
+\bibitem{arc} P. Clark et al. \href{https://arxiv.org/abs/1803.05457}{Think You Have Solved Question Answering? Try ARC, the AI2 Reasoning Challenge}. arXiv:1803.05457, 2018.
+\bibitem{symbolic} I. Mirzadeh et al. \href{https://arxiv.org/abs/2410.05229}{GSM-Symbolic: Understanding the Limitations of Mathematical Reasoning in Large Language Models}. arXiv:2410.05229, 2024.
+\bibitem{brown} B. Brown et al. \href{https://arxiv.org/abs/2407.21787}{Large Language Monkeys: Scaling Inference Compute with Repeated Sampling}. arXiv:2407.21787, 2024.
+\bibitem{route} I. Ong et al. \href{https://arxiv.org/abs/2406.18665}{RouteLLM: Learning to Route LLMs with Preference Data}. arXiv:2406.18665, 2024.
+\bibitem{huang} J. Huang et al. \href{https://arxiv.org/abs/2310.01798}{Large Language Models Cannot Self-Correct Reasoning Yet}. ICLR, 2024.
+\bibitem{lightman} H. Lightman et al. \href{https://arxiv.org/abs/2305.20050}{Let's Verify Step by Step}. ICLR, 2024.
+\bibitem{frugal} L. Chen, M. Zaharia and J. Zou. \href{https://arxiv.org/abs/2305.05176}{FrugalGPT: How to Use Large Language Models While Reducing Cost and Improving Performance}. arXiv:2305.05176, 2023.
+\bibitem{bootstrap} B. Efron. \href{https://doi.org/10.1214/aos/1176344552}{Bootstrap Methods: Another Look at the Jackknife}. Annals of Statistics, 7(1):1--26, 1979.
+\end{thebibliography}
+\endgroup
+
+% Generated by appendix_figures.py
+\clearpage
+\appendix
+\renewcommand{\thesection}{Appendix \Alph{section}}
+\section{Accuracy gains over M0-Uniform}
+The first row gives accuracy. All other cells show the change in percentage points.\par
+Repository: \href{https://github.com/Townley301/adaptive-inference-budget}{https://github.com/Townley301/adaptive-inference-budget}\par
+\begin{panel}
+\definecolor{gainblue}{HTML}{175C91}\definecolor{neg}{HTML}{AB4520}\definecolor{zero}{HTML}{F4F6F8}\definecolor{band}{HTML}{E5EFF3}\definecolor{violet}{HTML}{655297}
+\begin{tikzpicture}[x=1mm,y=-1mm,inner sep=0pt,outer sep=0pt,font=\footnotesize]
+\node[anchor=west,text=neg] at (0.000,27.000){\bfseries Lower accuracy};
+\node[anchor=east,text=gainblue] at (158.000,27.000){\bfseries Higher accuracy};
+\fill[neg!99!zero] (32.000,24.000) rectangle ++(1.120,3.200);
+\fill[neg!97!zero] (32.940,24.000) rectangle ++(1.120,3.200);
+\fill[neg!95!zero] (33.880,24.000) rectangle ++(1.120,3.200);
+\fill[neg!93!zero] (34.820,24.000) rectangle ++(1.120,3.200);
+\fill[neg!91!zero] (35.760,24.000) rectangle ++(1.120,3.200);
+\fill[neg!89!zero] (36.700,24.000) rectangle ++(1.120,3.200);
+\fill[neg!87!zero] (37.640,24.000) rectangle ++(1.120,3.200);
+\fill[neg!85!zero] (38.580,24.000) rectangle ++(1.120,3.200);
+\fill[neg!83!zero] (39.520,24.000) rectangle ++(1.120,3.200);
+\fill[neg!81!zero] (40.460,24.000) rectangle ++(1.120,3.200);
+\fill[neg!79!zero] (41.400,24.000) rectangle ++(1.120,3.200);
+\fill[neg!77!zero] (42.340,24.000) rectangle ++(1.120,3.200);
+\fill[neg!75!zero] (43.280,24.000) rectangle ++(1.120,3.200);
+\fill[neg!73!zero] (44.220,24.000) rectangle ++(1.120,3.200);
+\fill[neg!71!zero] (45.160,24.000) rectangle ++(1.120,3.200);
+\fill[neg!69!zero] (46.100,24.000) rectangle ++(1.120,3.200);
+\fill[neg!67!zero] (47.040,24.000) rectangle ++(1.120,3.200);
+\fill[neg!65!zero] (47.980,24.000) rectangle ++(1.120,3.200);
+\fill[neg!63!zero] (48.920,24.000) rectangle ++(1.120,3.200);
+\fill[neg!61!zero] (49.860,24.000) rectangle ++(1.120,3.200);
+\fill[neg!59!zero] (50.800,24.000) rectangle ++(1.120,3.200);
+\fill[neg!57!zero] (51.740,24.000) rectangle ++(1.120,3.200);
+\fill[neg!55!zero] (52.680,24.000) rectangle ++(1.120,3.200);
+\fill[neg!53!zero] (53.620,24.000) rectangle ++(1.120,3.200);
+\fill[neg!51!zero] (54.560,24.000) rectangle ++(1.120,3.200);
+\fill[neg!49!zero] (55.500,24.000) rectangle ++(1.120,3.200);
+\fill[neg!47!zero] (56.440,24.000) rectangle ++(1.120,3.200);
+\fill[neg!45!zero] (57.380,24.000) rectangle ++(1.120,3.200);
+\fill[neg!43!zero] (58.320,24.000) rectangle ++(1.120,3.200);
+\fill[neg!41!zero] (59.260,24.000) rectangle ++(1.120,3.200);
+\fill[neg!39!zero] (60.200,24.000) rectangle ++(1.120,3.200);
+\fill[neg!37!zero] (61.140,24.000) rectangle ++(1.120,3.200);
+\fill[neg!35!zero] (62.080,24.000) rectangle ++(1.120,3.200);
+\fill[neg!33!zero] (63.020,24.000) rectangle ++(1.120,3.200);
+\fill[neg!31!zero] (63.960,24.000) rectangle ++(1.120,3.200);
+\fill[neg!29!zero] (64.900,24.000) rectangle ++(1.120,3.200);
+\fill[neg!27!zero] (65.840,24.000) rectangle ++(1.120,3.200);
+\fill[neg!25!zero] (66.780,24.000) rectangle ++(1.120,3.200);
+\fill[neg!23!zero] (67.720,24.000) rectangle ++(1.120,3.200);
+\fill[neg!21!zero] (68.660,24.000) rectangle ++(1.120,3.200);
+\fill[neg!19!zero] (69.600,24.000) rectangle ++(1.120,3.200);
+\fill[neg!17!zero] (70.540,24.000) rectangle ++(1.120,3.200);
+\fill[neg!15!zero] (71.480,24.000) rectangle ++(1.120,3.200);
+\fill[neg!13!zero] (72.420,24.000) rectangle ++(1.120,3.200);
+\fill[neg!11!zero] (73.360,24.000) rectangle ++(1.120,3.200);
+\fill[neg!9!zero] (74.300,24.000) rectangle ++(1.120,3.200);
+\fill[neg!7!zero] (75.240,24.000) rectangle ++(1.120,3.200);
+\fill[neg!5!zero] (76.180,24.000) rectangle ++(1.120,3.200);
+\fill[neg!3!zero] (77.120,24.000) rectangle ++(1.120,3.200);
+\fill[neg!1!zero] (78.060,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!1!zero] (79.000,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!3!zero] (79.940,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!5!zero] (80.880,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!7!zero] (81.820,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!9!zero] (82.760,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!11!zero] (83.700,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!13!zero] (84.640,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!15!zero] (85.580,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!17!zero] (86.520,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!19!zero] (87.460,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!21!zero] (88.400,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!23!zero] (89.340,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!25!zero] (90.280,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!27!zero] (91.220,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!29!zero] (92.160,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!31!zero] (93.100,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!33!zero] (94.040,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!35!zero] (94.980,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!37!zero] (95.920,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!39!zero] (96.860,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!41!zero] (97.800,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!43!zero] (98.740,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!45!zero] (99.680,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!47!zero] (100.620,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!49!zero] (101.560,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!51!zero] (102.500,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!53!zero] (103.440,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!55!zero] (104.380,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!57!zero] (105.320,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!59!zero] (106.260,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!61!zero] (107.200,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!63!zero] (108.140,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!65!zero] (109.080,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!67!zero] (110.020,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!69!zero] (110.960,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!71!zero] (111.900,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!73!zero] (112.840,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!75!zero] (113.780,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!77!zero] (114.720,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!79!zero] (115.660,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!81!zero] (116.600,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!83!zero] (117.540,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!85!zero] (118.480,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!87!zero] (119.420,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!89!zero] (120.360,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!91!zero] (121.300,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!93!zero] (122.240,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!95!zero] (123.180,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!97!zero] (124.120,24.000) rectangle ++(1.120,3.200);
+\fill[gainblue!99!zero] (125.060,24.000) rectangle ++(1.120,3.200);
+\node[anchor=center,text=slate] at (32.000,30.500){$-25$};
+\node[anchor=center,text=slate] at (55.500,30.500){$-12.5$};
+\node[anchor=center,text=slate] at (79.000,30.500){0};
+\node[anchor=center,text=slate] at (102.500,30.500){+12.5};
+\node[anchor=center,text=slate] at (126.000,30.500){+25};
+\fill[ink] (0.000,35.000) rectangle ++(158.000,0.350);
+\node[anchor=west,text=ink] at (0.000,39.000){\small\bfseries GSM8K};
+\node[anchor=west,text=slate] at (0.000,44.000){200 questions};
+\node[anchor=center,text=ink] at (51.000,39.000){\bfseries DeepSeek Flash};
+\node[anchor=center,text=slate] at (37.000,44.000){B = 160};
+\node[anchor=center,text=slate] at (51.000,44.000){B = 256};
+\node[anchor=center,text=slate] at (65.000,44.000){B = 384};
+\node[anchor=center,text=ink] at (94.000,39.000){\bfseries Qwen4-35B-A3B};
+\node[anchor=center,text=slate] at (80.000,44.000){B = 160};
+\node[anchor=center,text=slate] at (94.000,44.000){B = 256};
+\node[anchor=center,text=slate] at (108.000,44.000){B = 384};
+\node[anchor=center,text=ink] at (137.000,39.000){\bfseries Qwen4-Max};
+\node[anchor=center,text=slate] at (123.000,44.000){B = 160};
+\node[anchor=center,text=slate] at (137.000,44.000){B = 256};
+\node[anchor=center,text=slate] at (151.000,44.000){B = 384};
+\fill[band] (0.000,47.000) rectangle ++(158.000,4.950);
+\node[anchor=west,text=ink] at (1.000,49.500){\bfseries M0-Uniform};
+\node[anchor=center,text=ink] at (37.000,49.500){\bfseries 84.00\%};
+\node[anchor=center,text=ink] at (51.000,49.500){\bfseries 92.00\%};
+\node[anchor=center,text=ink] at (65.000,49.500){\bfseries 95.00\%};
+\node[anchor=center,text=ink] at (80.000,49.500){\bfseries 88.50\%};
+\node[anchor=center,text=ink] at (94.000,49.500){\bfseries 93.50\%};
+\node[anchor=center,text=ink] at (108.000,49.500){\bfseries 95.00\%};
+\node[anchor=center,text=ink] at (123.000,49.500){\bfseries 92.50\%};
+\node[anchor=center,text=ink] at (137.000,49.500){\bfseries 96.50\%};
+\node[anchor=center,text=ink] at (151.000,49.500){\bfseries 97.50\%};
+\node[anchor=west,text=ink] at (1.000,55.570){M0-Random};
+\fill[neg!46!zero] (30.140,53.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,55.570){$-11.50$};
+\fill[gainblue!12!zero] (44.140,53.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,55.570){$+3.00$};
+\fill[gainblue!0!zero] (58.140,53.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,55.570){$0.00$};
+\fill[neg!22!zero] (73.140,53.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,55.570){$-5.50$};
+\fill[gainblue!12!zero] (87.140,53.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,55.570){$+3.00$};
+\fill[gainblue!6!zero] (101.140,53.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,55.570){$+1.50$};
+\fill[gainblue!18!zero] (116.140,53.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,55.570){$+4.50$};
+\fill[gainblue!4!zero] (130.140,53.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,55.570){$+1.00$};
+\fill[gainblue!0!zero] (144.140,53.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,55.570){$0.00$};
+\node[anchor=west,text=ink] at (1.000,60.790){M0-Truncated};
+\fill[neg!4!zero] (30.140,58.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,60.790){$-1.00$};
+\fill[gainblue!12!zero] (44.140,58.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,60.790){$+3.00$};
+\fill[gainblue!0!zero] (58.140,58.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,60.790){$0.00$};
+\fill[gainblue!18!zero] (73.140,58.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,60.790){$+4.50$};
+\fill[gainblue!12!zero] (87.140,58.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,60.790){$+3.00$};
+\fill[gainblue!6!zero] (101.140,58.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,60.790){$+1.50$};
+\fill[gainblue!20!zero] (116.140,58.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,60.790){$+5.00$};
+\fill[gainblue!4!zero] (130.140,58.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,60.790){$+1.00$};
+\fill[gainblue!0!zero] (144.140,58.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,60.790){$0.00$};
+\node[anchor=west,text=ink] at (1.000,66.860){M1-Rescue};
+\fill[neg!4!zero] (30.140,64.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,66.860){$-1.00$};
+\fill[gainblue!12!zero] (44.140,64.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,66.860){$+3.00$};
+\fill[gainblue!0!zero] (58.140,64.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,66.860){$0.00$};
+\fill[gainblue!18!zero] (73.140,64.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,66.860){$+4.50$};
+\fill[gainblue!12!zero] (87.140,64.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,66.860){$+3.00$};
+\fill[gainblue!6!zero] (101.140,64.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,66.860){$+1.50$};
+\fill[gainblue!20!zero] (116.140,64.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,66.860){$+5.00$};
+\fill[gainblue!4!zero] (130.140,64.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,66.860){$+1.00$};
+\fill[gainblue!0!zero] (144.140,64.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,66.860){$0.00$};
+\node[anchor=west,text=ink] at (1.000,72.080){\bfseries M1-Net};
+\fill[neg!4!zero] (30.140,69.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,72.080){$-1.00$};
+\fill[gainblue!12!zero] (44.140,69.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,72.080){$+3.00$};
+\fill[gainblue!0!zero] (58.140,69.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,72.080){$0.00$};
+\fill[gainblue!18!zero] (73.140,69.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,72.080){$+4.50$};
+\fill[gainblue!12!zero] (87.140,69.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,72.080){$+3.00$};
+\fill[gainblue!6!zero] (101.140,69.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,72.080){$+1.50$};
+\fill[gainblue!20!zero] (116.140,69.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,72.080){$+5.00$};
+\fill[gainblue!4!zero] (130.140,69.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,72.080){$+1.00$};
+\fill[gainblue!0!zero] (144.140,69.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,72.080){$0.00$};
+\node[anchor=west,text=ink] at (1.000,78.150){\bfseries M2};
+\fill[gainblue!16!zero] (30.140,75.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,78.150){$+4.00$};
+\fill[gainblue!12!zero] (44.140,75.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,78.150){$+3.00$};
+\fill[gainblue!0!zero] (58.140,75.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,78.150){$0.00$};
+\fill[gainblue!30!zero] (73.140,75.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,78.150){$+7.50$};
+\fill[gainblue!12!zero] (87.140,75.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,78.150){$+3.00$};
+\fill[gainblue!6!zero] (101.140,75.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,78.150){$+1.50$};
+\fill[gainblue!20!zero] (116.140,75.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,78.150){$+5.00$};
+\fill[gainblue!4!zero] (130.140,75.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,78.150){$+1.00$};
+\fill[gainblue!0!zero] (144.140,75.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,78.150){$0.00$};
+\node[anchor=west,text=ink] at (1.000,83.370){\bfseries M2+};
+\fill[gainblue!30!zero] (30.140,80.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,83.370){$+7.50$};
+\fill[gainblue!12!zero] (44.140,80.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,83.370){$+3.00$};
+\fill[gainblue!0!zero] (58.140,80.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,83.370){$0.00$};
+\fill[gainblue!30!zero] (73.140,80.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,83.370){$+7.50$};
+\fill[gainblue!12!zero] (87.140,80.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,83.370){$+3.00$};
+\fill[gainblue!6!zero] (101.140,80.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,83.370){$+1.50$};
+\fill[gainblue!20!zero] (116.140,80.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,83.370){$+5.00$};
+\fill[gainblue!4!zero] (130.140,80.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,83.370){$+1.00$};
+\fill[gainblue!0!zero] (144.140,80.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,83.370){$0.00$};
+\node[anchor=west,text=ink] at (1.000,89.440){Shortest First};
+\fill[gainblue!44!zero] (30.140,86.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,89.440){$+11.00$};
+\fill[gainblue!12!zero] (44.140,86.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,89.440){$+3.00$};
+\fill[gainblue!0!zero] (58.140,86.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,89.440){$0.00$};
+\fill[gainblue!32!zero] (73.140,86.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,89.440){$+8.00$};
+\fill[gainblue!12!zero] (87.140,86.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,89.440){$+3.00$};
+\fill[gainblue!6!zero] (101.140,86.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,89.440){$+1.50$};
+\fill[gainblue!20!zero] (116.140,86.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,89.440){$+5.00$};
+\fill[gainblue!4!zero] (130.140,86.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,89.440){$+1.00$};
+\fill[gainblue!0!zero] (144.140,86.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,89.440){$0.00$};
+\node[anchor=west,text=ink] at (1.000,94.660){\bfseries Routing};
+\fill[gainblue!44!zero] (30.140,92.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,94.660){$+11.00$};
+\fill[gainblue!12!zero] (44.140,92.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,94.660){$+3.00$};
+\fill[gainblue!0!zero] (58.140,92.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,94.660){$0.00$};
+\fill[gainblue!32!zero] (73.140,92.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,94.660){$+8.00$};
+\fill[gainblue!12!zero] (87.140,92.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,94.660){$+3.00$};
+\fill[gainblue!6!zero] (101.140,92.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,94.660){$+1.50$};
+\fill[gainblue!20!zero] (116.140,92.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,94.660){$+5.00$};
+\fill[gainblue!4!zero] (130.140,92.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,94.660){$+1.00$};
+\fill[gainblue!0!zero] (144.140,92.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,94.660){$0.00$};
+\node[anchor=west,text=ink] at (1.000,100.730){Ridge Q};
+\fill[neg!14!zero] (30.140,98.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,100.730){$-3.50$};
+\fill[gainblue!12!zero] (44.140,98.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,100.730){$+3.00$};
+\fill[gainblue!0!zero] (58.140,98.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,100.730){$0.00$};
+\fill[neg!6!zero] (73.140,98.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,100.730){$-1.50$};
+\fill[gainblue!12!zero] (87.140,98.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,100.730){$+3.00$};
+\fill[gainblue!6!zero] (101.140,98.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,100.730){$+1.50$};
+\fill[gainblue!16!zero] (116.140,98.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,100.730){$+4.00$};
+\fill[gainblue!4!zero] (130.140,98.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,100.730){$+1.00$};
+\fill[gainblue!0!zero] (144.140,98.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,100.730){$0.00$};
+\node[anchor=west,text=ink] at (1.000,105.950){\bfseries Ridge Q+F};
+\fill[gainblue!18!zero] (30.140,103.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,105.950){$+4.50$};
+\fill[gainblue!12!zero] (44.140,103.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,105.950){$+3.00$};
+\fill[gainblue!0!zero] (58.140,103.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,105.950){$0.00$};
+\fill[gainblue!20!zero] (73.140,103.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,105.950){$+5.00$};
+\fill[gainblue!12!zero] (87.140,103.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,105.950){$+3.00$};
+\fill[gainblue!6!zero] (101.140,103.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,105.950){$+1.50$};
+\fill[gainblue!20!zero] (116.140,103.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,105.950){$+5.00$};
+\fill[gainblue!4!zero] (130.140,103.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,105.950){$+1.00$};
+\fill[gainblue!0!zero] (144.140,103.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,105.950){$0.00$};
+\node[anchor=west,text=ink] at (1.000,112.020){Ridge Q (fixed)};
+\fill[neg!84!zero] (30.140,109.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (37.000,112.020){$-21.00$};
+\fill[neg!74!zero] (44.140,109.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (51.000,112.020){$-18.50$};
+\fill[neg!36!zero] (58.140,109.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,112.020){$-9.00$};
+\fill[neg!60!zero] (73.140,109.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,112.020){$-15.00$};
+\fill[neg!44!zero] (87.140,109.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,112.020){$-11.00$};
+\fill[neg!22!zero] (101.140,109.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,112.020){$-5.50$};
+\fill[neg!18!zero] (116.140,109.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,112.020){$-4.50$};
+\fill[neg!16!zero] (130.140,109.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,112.020){$-4.00$};
+\fill[neg!10!zero] (144.140,109.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,112.020){$-2.50$};
+\node[anchor=west,text=ink] at (1.000,117.240){\bfseries Ridge Q+F (fixed)};
+\fill[neg!68!zero] (30.140,114.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (37.000,117.240){$-17.00$};
+\fill[neg!34!zero] (44.140,114.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,117.240){$-8.50$};
+\fill[neg!6!zero] (58.140,114.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,117.240){$-1.50$};
+\fill[neg!34!zero] (73.140,114.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,117.240){$-8.50$};
+\fill[gainblue!2!zero] (87.140,114.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,117.240){$+0.50$};
+\fill[gainblue!4!zero] (101.140,114.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,117.240){$+1.00$};
+\fill[gainblue!6!zero] (116.140,114.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,117.240){$+1.50$};
+\fill[gainblue!4!zero] (130.140,114.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,117.240){$+1.00$};
+\fill[gainblue!0!zero] (144.140,114.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,117.240){$0.00$};
+\fill[ink] (0.000,121.000) rectangle ++(158.000,0.350);
+\node[anchor=west,text=ink] at (0.000,125.000){\small\bfseries MATH-500};
+\node[anchor=west,text=slate] at (0.000,130.000){311 questions};
+\node[anchor=center,text=ink] at (51.000,125.000){\bfseries DeepSeek Flash};
+\node[anchor=center,text=slate] at (37.000,130.000){B = 160};
+\node[anchor=center,text=slate] at (51.000,130.000){B = 256};
+\node[anchor=center,text=slate] at (65.000,130.000){B = 384};
+\node[anchor=center,text=ink] at (94.000,125.000){\bfseries Qwen4-35B-A3B};
+\node[anchor=center,text=slate] at (80.000,130.000){B = 160};
+\node[anchor=center,text=slate] at (94.000,130.000){B = 256};
+\node[anchor=center,text=slate] at (108.000,130.000){B = 384};
+\node[anchor=center,text=ink] at (137.000,125.000){\bfseries Qwen4-Max};
+\node[anchor=center,text=slate] at (123.000,130.000){B = 160};
+\node[anchor=center,text=slate] at (137.000,130.000){B = 256};
+\node[anchor=center,text=slate] at (151.000,130.000){B = 384};
+\fill[band] (0.000,133.000) rectangle ++(158.000,4.950);
+\node[anchor=west,text=ink] at (1.000,135.500){\bfseries M0-Uniform};
+\node[anchor=center,text=ink] at (37.000,135.500){\bfseries 38.91\%};
+\node[anchor=center,text=ink] at (51.000,135.500){\bfseries 54.66\%};
+\node[anchor=center,text=ink] at (65.000,135.500){\bfseries 65.59\%};
+\node[anchor=center,text=ink] at (80.000,135.500){\bfseries 36.01\%};
+\node[anchor=center,text=ink] at (94.000,135.500){\bfseries 51.45\%};
+\node[anchor=center,text=ink] at (108.000,135.500){\bfseries 66.56\%};
+\node[anchor=center,text=ink] at (123.000,135.500){\bfseries 60.13\%};
+\node[anchor=center,text=ink] at (137.000,135.500){\bfseries 77.81\%};
+\node[anchor=center,text=ink] at (151.000,135.500){\bfseries 88.75\%};
+\node[anchor=west,text=ink] at (1.000,141.570){M0-Random};
+\fill[neg!22!zero] (30.140,139.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,141.570){$-5.47$};
+\fill[neg!4!zero] (44.140,139.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,141.570){$-0.96$};
+\fill[gainblue!33!zero] (58.140,139.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,141.570){$+8.36$};
+\fill[neg!13!zero] (73.140,139.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,141.570){$-3.22$};
+\fill[neg!3!zero] (87.140,139.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,141.570){$-0.64$};
+\fill[gainblue!21!zero] (101.140,139.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,141.570){$+5.14$};
+\fill[neg!27!zero] (116.140,139.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,141.570){$-6.75$};
+\fill[gainblue!21!zero] (130.140,139.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,141.570){$+5.14$};
+\fill[gainblue!15!zero] (144.140,139.070) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,141.570){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,146.790){M0-Truncated};
+\fill[neg!19!zero] (30.140,144.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,146.790){$-4.82$};
+\fill[gainblue!0!zero] (44.140,144.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,146.790){$0.00$};
+\fill[gainblue!36!zero] (58.140,144.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,146.790){$+9.00$};
+\fill[neg!9!zero] (73.140,144.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,146.790){$-2.25$};
+\fill[gainblue!3!zero] (87.140,144.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,146.790){$+0.64$};
+\fill[gainblue!22!zero] (101.140,144.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,146.790){$+5.47$};
+\fill[neg!9!zero] (116.140,144.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,146.790){$-2.25$};
+\fill[gainblue!39!zero] (130.140,144.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,146.790){$+9.65$};
+\fill[gainblue!15!zero] (144.140,144.290) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,146.790){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,152.860){M1-Rescue};
+\fill[neg!19!zero] (30.140,150.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,152.860){$-4.82$};
+\fill[gainblue!0!zero] (44.140,150.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,152.860){$0.00$};
+\fill[gainblue!36!zero] (58.140,150.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,152.860){$+9.00$};
+\fill[neg!9!zero] (73.140,150.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,152.860){$-2.25$};
+\fill[gainblue!3!zero] (87.140,150.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,152.860){$+0.64$};
+\fill[gainblue!22!zero] (101.140,150.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,152.860){$+5.47$};
+\fill[neg!9!zero] (116.140,150.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,152.860){$-2.25$};
+\fill[gainblue!39!zero] (130.140,150.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,152.860){$+9.65$};
+\fill[gainblue!15!zero] (144.140,150.360) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,152.860){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,158.080){\bfseries M1-Net};
+\fill[neg!19!zero] (30.140,155.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,158.080){$-4.82$};
+\fill[gainblue!0!zero] (44.140,155.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,158.080){$0.00$};
+\fill[gainblue!36!zero] (58.140,155.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,158.080){$+9.00$};
+\fill[neg!9!zero] (73.140,155.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,158.080){$-2.25$};
+\fill[gainblue!3!zero] (87.140,155.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,158.080){$+0.64$};
+\fill[gainblue!22!zero] (101.140,155.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,158.080){$+5.47$};
+\fill[neg!9!zero] (116.140,155.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,158.080){$-2.25$};
+\fill[gainblue!39!zero] (130.140,155.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,158.080){$+9.65$};
+\fill[gainblue!15!zero] (144.140,155.580) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,158.080){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,164.150){\bfseries M2};
+\fill[gainblue!10!zero] (30.140,161.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,164.150){$+2.57$};
+\fill[gainblue!54!zero] (44.140,161.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,164.150){$+13.50$};
+\fill[gainblue!39!zero] (58.140,161.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,164.150){$+9.65$};
+\fill[gainblue!23!zero] (73.140,161.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,164.150){$+5.79$};
+\fill[gainblue!48!zero] (87.140,161.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,164.150){$+11.90$};
+\fill[gainblue!26!zero] (101.140,161.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,164.150){$+6.43$};
+\fill[gainblue!3!zero] (116.140,161.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,164.150){$+0.64$};
+\fill[gainblue!53!zero] (130.140,161.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,164.150){$+13.18$};
+\fill[gainblue!15!zero] (144.140,161.650) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,164.150){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,169.370){\bfseries M2+};
+\fill[gainblue!28!zero] (30.140,166.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,169.370){$+7.07$};
+\fill[gainblue!57!zero] (44.140,166.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,169.370){$+14.15$};
+\fill[gainblue!40!zero] (58.140,166.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,169.370){$+9.97$};
+\fill[gainblue!41!zero] (73.140,166.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,169.370){$+10.29$};
+\fill[gainblue!51!zero] (87.140,166.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,169.370){$+12.86$};
+\fill[gainblue!26!zero] (101.140,166.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,169.370){$+6.43$};
+\fill[gainblue!31!zero] (116.140,166.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,169.370){$+7.72$};
+\fill[gainblue!58!zero] (130.140,166.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,169.370){$+14.47$};
+\fill[gainblue!15!zero] (144.140,166.870) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,169.370){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,175.440){Shortest First};
+\fill[gainblue!51!zero] (30.140,172.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,175.440){$+12.86$};
+\fill[gainblue!81!zero] (44.140,172.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (51.000,175.440){$+20.26$};
+\fill[gainblue!39!zero] (58.140,172.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,175.440){$+9.65$};
+\fill[gainblue!44!zero] (73.140,172.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,175.440){$+10.93$};
+\fill[gainblue!77!zero] (87.140,172.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (94.000,175.440){$+19.29$};
+\fill[gainblue!26!zero] (101.140,172.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,175.440){$+6.43$};
+\fill[gainblue!85!zero] (116.140,172.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (123.000,175.440){$+21.22$};
+\fill[gainblue!59!zero] (130.140,172.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,175.440){$+14.79$};
+\fill[gainblue!15!zero] (144.140,172.940) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,175.440){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,180.660){\bfseries Routing};
+\fill[gainblue!77!zero] (30.140,178.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (37.000,180.660){$+19.29$};
+\fill[gainblue!80!zero] (44.140,178.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (51.000,180.660){$+19.94$};
+\fill[gainblue!39!zero] (58.140,178.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,180.660){$+9.65$};
+\fill[gainblue!50!zero] (73.140,178.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,180.660){$+12.54$};
+\fill[gainblue!71!zero] (87.140,178.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (94.000,180.660){$+17.68$};
+\fill[gainblue!26!zero] (101.140,178.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,180.660){$+6.43$};
+\fill[gainblue!96!zero] (116.140,178.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (123.000,180.660){$+24.12$};
+\fill[gainblue!59!zero] (130.140,178.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,180.660){$+14.79$};
+\fill[gainblue!15!zero] (144.140,178.160) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,180.660){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,186.730){Ridge Q};
+\fill[neg!3!zero] (30.140,184.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,186.730){$-0.64$};
+\fill[gainblue!30!zero] (44.140,184.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,186.730){$+7.40$};
+\fill[gainblue!39!zero] (58.140,184.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,186.730){$+9.65$};
+\fill[gainblue!0!zero] (73.140,184.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,186.730){$0.00$};
+\fill[neg!3!zero] (87.140,184.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,186.730){$-0.64$};
+\fill[gainblue!22!zero] (101.140,184.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,186.730){$+5.47$};
+\fill[neg!37!zero] (116.140,184.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,186.730){$-9.32$};
+\fill[gainblue!10!zero] (130.140,184.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,186.730){$+2.57$};
+\fill[gainblue!15!zero] (144.140,184.230) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,186.730){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,191.950){\bfseries Ridge Q+F};
+\fill[gainblue!14!zero] (30.140,189.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,191.950){$+3.54$};
+\fill[gainblue!48!zero] (44.140,189.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,191.950){$+11.90$};
+\fill[gainblue!39!zero] (58.140,189.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,191.950){$+9.65$};
+\fill[gainblue!12!zero] (73.140,189.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,191.950){$+2.89$};
+\fill[gainblue!42!zero] (87.140,189.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,191.950){$+10.61$};
+\fill[gainblue!26!zero] (101.140,189.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,191.950){$+6.43$};
+\fill[gainblue!5!zero] (116.140,189.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,191.950){$+1.29$};
+\fill[gainblue!50!zero] (130.140,189.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,191.950){$+12.54$};
+\fill[gainblue!15!zero] (144.140,189.450) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,191.950){$+3.86$};
+\node[anchor=west,text=ink] at (1.000,198.020){Ridge Q (fixed)};
+\fill[neg!49!zero] (30.140,195.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,198.020){$-12.22$};
+\fill[neg!63!zero] (44.140,195.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,198.020){$-15.76$};
+\fill[neg!27!zero] (58.140,195.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,198.020){$-6.75$};
+\fill[neg!39!zero] (73.140,195.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,198.020){$-9.65$};
+\fill[neg!51!zero] (87.140,195.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,198.020){$-12.86$};
+\fill[neg!57!zero] (101.140,195.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,198.020){$-14.15$};
+\fill[neg!60!zero] (116.140,195.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,198.020){$-15.11$};
+\fill[neg!78!zero] (130.140,195.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (137.000,198.020){$-19.61$};
+\fill[neg!68!zero] (144.140,195.520) rectangle ++(13.720,4.950);
+\node[anchor=center,text=white] at (151.000,198.020){$-17.04$};
+\node[anchor=west,text=ink] at (1.000,203.240){\bfseries Ridge Q+F (fixed)};
+\fill[neg!31!zero] (30.140,200.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (37.000,203.240){$-7.72$};
+\fill[neg!24!zero] (44.140,200.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (51.000,203.240){$-6.11$};
+\fill[gainblue!13!zero] (58.140,200.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (65.000,203.240){$+3.22$};
+\fill[neg!17!zero] (73.140,200.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (80.000,203.240){$-4.18$};
+\fill[neg!14!zero] (87.140,200.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (94.000,203.240){$-3.54$};
+\fill[neg!4!zero] (101.140,200.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (108.000,203.240){$-0.96$};
+\fill[neg!48!zero] (116.140,200.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (123.000,203.240){$-11.90$};
+\fill[neg!45!zero] (130.140,200.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (137.000,203.240){$-11.25$};
+\fill[neg!6!zero] (144.140,200.740) rectangle ++(13.720,4.950);
+\node[anchor=center,text=ink] at (151.000,203.240){$-1.61$};
+\end{tikzpicture}\captionof{figure}{All 234 results from the main replay. $B$ is the mean output allowance per question. Q uses the question alone; Q+F adds the first response. The two fixed rows match retry counts within each batch. On MATH at $B=160$, Routing leads on all three models. At $B=384$, Shortest First matches it on all three.}\end{panel}
+\clearpage
+\section{Which decisions improve accuracy?}
+First method minus second, in percentage points. Whiskers show paired 95\% bootstrap intervals.\par
+\begin{panel}
+\definecolor{gainblue}{HTML}{175C91}\definecolor{neg}{HTML}{AB4520}\definecolor{zero}{HTML}{F4F6F8}\definecolor{band}{HTML}{E5EFF3}\definecolor{violet}{HTML}{655297}
+\begin{tikzpicture}[x=1mm,y=-1mm,inner sep=0pt,outer sep=0pt,font=\footnotesize]
+\node[anchor=west,text=ink] at (1.000,26.000){\bfseries Model};
+\node[anchor=center,text=ink] at (27.000,26.000){\bfseries Cap};
+\node[anchor=east,text=ink] at (157.000,26.000){\bfseries Gain [95\% CI]};
+\node[anchor=center,text=slate] at (37.800,26.000){\bfseries $-20$};
+\node[anchor=center,text=slate] at (56.400,26.000){\bfseries $-10$};
+\node[anchor=center,text=slate] at (75.000,26.000){\bfseries $0$};
+\node[anchor=center,text=slate] at (93.600,26.000){\bfseries $+10$};
+\node[anchor=center,text=slate] at (112.200,26.000){\bfseries $+20$};
+\fill[band] (0.000,30.000) rectangle ++(158.000,7.000);
+\node[anchor=west,text=ink] at (1.300,33.550){\small\bfseries 01   Fixed retries: Ridge Q+F vs. Ridge Q};
+\node[anchor=east,text=slate] at (156.500,33.550){MATH / 311};
+\fill[slate!25] (37.800,37.600) rectangle ++(0.120,55.350);
+\fill[slate!25] (56.400,37.600) rectangle ++(0.120,55.350);
+\fill[slate!75] (75.000,37.600) rectangle ++(0.240,55.350);
+\fill[slate!25] (93.600,37.600) rectangle ++(0.120,55.350);
+\fill[slate!25] (112.200,37.600) rectangle ++(0.120,55.350);
+\node[anchor=center,text=slate] at (27.000,40.670){160};
+\draw[sea,line width=.85pt] (79.650,40.670)--(87.559,40.670);
+\fill[sea] (79.550,39.820) rectangle ++(0.200,1.700);
+\fill[sea] (87.459,39.820) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (83.373,40.670) {};
+\node[anchor=east,text=sea] at (129.000,40.670){$+4.50$};
+\node[anchor=east,text=slate] at (157.500,40.670){$[2.50, 6.75]$};
+\node[anchor=west,text=sea] at (1.000,46.820){\bfseries Flash};
+\node[anchor=center,text=slate] at (27.000,46.820){256};
+\draw[sea,line width=.85pt] (88.370,46.820)--(97.670,46.820);
+\fill[sea] (88.270,45.970) rectangle ++(0.200,1.700);
+\fill[sea] (97.570,45.970) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (92.942,46.820) {};
+\node[anchor=east,text=sea] at (129.000,46.820){$+9.65$};
+\node[anchor=east,text=slate] at (157.500,46.820){$[7.19, 12.19]$};
+\node[anchor=center,text=slate] at (27.000,52.970){384};
+\draw[sea,line width=.85pt] (88.370,52.970)--(98.830,52.970);
+\fill[sea] (88.270,52.120) rectangle ++(0.200,1.700);
+\fill[sea] (98.730,52.120) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (93.540,52.970) {};
+\node[anchor=east,text=sea] at (129.000,52.970){$+9.97$};
+\node[anchor=east,text=slate] at (157.500,52.970){$[7.19, 12.81]$};
+\fill[slate!25] (0.000,56.050) rectangle ++(158.000,0.120);
+\node[anchor=center,text=slate] at (27.000,59.120){160};
+\draw[gainblue,line width=.85pt] (81.158,59.120)--(88.755,59.120);
+\fill[gainblue] (81.058,58.270) rectangle ++(0.200,1.700);
+\fill[gainblue] (88.655,58.270) rectangle ++(0.200,1.700);
+\node[circle,fill=gainblue,draw=white,line width=.3pt,minimum size=1.8mm] at (85.167,59.120) {};
+\node[anchor=east,text=gainblue] at (129.000,59.120){$+5.47$};
+\node[anchor=east,text=slate] at (157.500,59.120){$[3.31, 7.39]$};
+\node[anchor=west,text=gainblue] at (1.000,65.270){\bfseries 35B};
+\node[anchor=center,text=slate] at (27.000,65.270){256};
+\draw[gainblue,line width=.85pt] (86.363,65.270)--(97.727,65.270);
+\fill[gainblue] (86.263,64.420) rectangle ++(0.200,1.700);
+\fill[gainblue] (97.627,64.420) rectangle ++(0.200,1.700);
+\node[circle,fill=gainblue,draw=white,line width=.3pt,minimum size=1.8mm] at (92.344,65.270) {};
+\node[anchor=east,text=gainblue] at (129.000,65.270){$+9.32$};
+\node[anchor=east,text=slate] at (157.500,65.270){$[6.11, 12.22]$};
+\node[anchor=center,text=slate] at (27.000,71.420){384};
+\draw[gainblue,line width=.85pt] (93.540,71.420)--(105.502,71.420);
+\fill[gainblue] (93.440,70.570) rectangle ++(0.200,1.700);
+\fill[gainblue] (105.402,70.570) rectangle ++(0.200,1.700);
+\node[circle,fill=gainblue,draw=white,line width=.3pt,minimum size=1.8mm] at (99.521,71.420) {};
+\node[anchor=east,text=gainblue] at (129.000,71.420){$+13.18$};
+\node[anchor=east,text=slate] at (157.500,71.420){$[9.97, 16.40]$};
+\fill[slate!25] (0.000,74.500) rectangle ++(158.000,0.120);
+\node[anchor=center,text=slate] at (27.000,77.570){160};
+\draw[violet,line width=.85pt] (77.325,77.570)--(84.854,77.570);
+\fill[violet] (77.225,76.720) rectangle ++(0.200,1.700);
+\fill[violet] (84.754,76.720) rectangle ++(0.200,1.700);
+\node[circle,fill=violet,draw=white,line width=.3pt,minimum size=1.8mm] at (80.981,77.570) {};
+\node[anchor=east,text=violet] at (129.000,77.570){$+3.22$};
+\node[anchor=east,text=slate] at (157.500,77.570){$[1.25, 5.30]$};
+\node[anchor=west,text=violet] at (1.000,83.720){\bfseries Max};
+\node[anchor=center,text=slate] at (27.000,83.720){256};
+\draw[violet,line width=.85pt] (84.239,83.720)--(97.128,83.720);
+\fill[violet] (84.139,82.870) rectangle ++(0.200,1.700);
+\fill[violet] (97.028,82.870) rectangle ++(0.200,1.700);
+\node[circle,fill=violet,draw=white,line width=.3pt,minimum size=1.8mm] at (90.550,83.720) {};
+\node[anchor=east,text=violet] at (129.000,83.720){$+8.36$};
+\node[anchor=east,text=slate] at (157.500,83.720){$[4.97, 11.90]$};
+\node[anchor=center,text=slate] at (27.000,89.870){384};
+\draw[violet,line width=.85pt] (98.250,89.870)--(109.490,89.870);
+\fill[violet] (98.150,89.020) rectangle ++(0.200,1.700);
+\fill[violet] (109.390,89.020) rectangle ++(0.200,1.700);
+\node[circle,fill=violet,draw=white,line width=.3pt,minimum size=1.8mm] at (103.707,89.870) {};
+\node[anchor=east,text=violet] at (129.000,89.870){$+15.43$};
+\node[anchor=east,text=slate] at (157.500,89.870){$[12.50, 18.54]$};
+\fill[band] (0.000,94.450) rectangle ++(158.000,7.000);
+\node[anchor=west,text=ink] at (1.300,98.000){\small\bfseries 02   Task-level M3 vs. M0-Uniform};
+\node[anchor=east,text=slate] at (156.500,98.000){MATH / 311};
+\fill[slate!25] (37.800,102.050) rectangle ++(0.120,18.450);
+\fill[slate!25] (56.400,102.050) rectangle ++(0.120,18.450);
+\fill[slate!75] (75.000,102.050) rectangle ++(0.240,18.450);
+\fill[slate!25] (93.600,102.050) rectangle ++(0.120,18.450);
+\fill[slate!25] (112.200,102.050) rectangle ++(0.120,18.450);
+\node[anchor=center,text=slate] at (27.000,105.120){160};
+\draw[sea,line width=.85pt] (74.402,105.120)--(93.019,105.120);
+\fill[sea] (74.302,104.270) rectangle ++(0.200,1.700);
+\fill[sea] (92.919,104.270) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (83.971,105.120) {};
+\node[anchor=east,text=sea] at (129.000,105.120){$+4.82$};
+\node[anchor=east,text=slate] at (157.500,105.120){$[-0.32, 9.69]$};
+\node[anchor=west,text=sea] at (1.000,111.270){\bfseries Flash};
+\node[anchor=center,text=slate] at (27.000,111.270){256};
+\draw[sea,line width=.85pt] (79.785,111.270)--(97.669,111.270);
+\fill[sea] (79.685,110.420) rectangle ++(0.200,1.700);
+\fill[sea] (97.569,110.420) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (88.756,111.270) {};
+\node[anchor=east,text=sea] at (129.000,111.270){$+7.40$};
+\node[anchor=east,text=slate] at (157.500,111.270){$[2.57, 12.19]$};
+\node[anchor=center,text=slate] at (27.000,117.420){384};
+\draw[sea,line width=.85pt] (71.305,117.420)--(88.158,117.420);
+\fill[sea] (71.205,116.570) rectangle ++(0.200,1.700);
+\fill[sea] (88.058,116.570) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (80.383,117.420) {};
+\node[anchor=east,text=sea] at (129.000,117.420){$+2.89$};
+\node[anchor=east,text=slate] at (157.500,117.420){$[-1.99, 7.07]$};
+\fill[band] (0.000,122.000) rectangle ++(158.000,7.000);
+\node[anchor=west,text=ink] at (1.300,125.550){\small\bfseries 03   Item-level M3 vs. Routing};
+\node[anchor=east,text=slate] at (156.500,125.550){GSM8K + MATH / 511};
+\fill[slate!25] (37.800,129.600) rectangle ++(0.120,18.450);
+\fill[slate!25] (56.400,129.600) rectangle ++(0.120,18.450);
+\fill[slate!75] (75.000,129.600) rectangle ++(0.240,18.450);
+\fill[slate!25] (93.600,129.600) rectangle ++(0.120,18.450);
+\fill[slate!25] (112.200,129.600) rectangle ++(0.120,18.450);
+\node[anchor=center,text=slate] at (27.000,132.670){160};
+\draw[sea,line width=.85pt] (41.019,132.670)--(51.750,132.670);
+\fill[sea] (40.919,131.820) rectangle ++(0.200,1.700);
+\fill[sea] (51.650,131.820) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (46.245,132.670) {};
+\node[anchor=east,text=sea] at (129.000,132.670){$-15.46$};
+\node[anchor=east,text=slate] at (157.500,132.670){$[-18.27, -12.50]$};
+\node[anchor=west,text=sea] at (1.000,138.820){\bfseries Flash};
+\node[anchor=center,text=slate] at (27.000,138.820){256};
+\draw[sea,line width=.85pt] (64.808,138.820)--(73.180,138.820);
+\fill[sea] (64.708,137.970) rectangle ++(0.200,1.700);
+\fill[sea] (73.080,137.970) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (69.540,138.820) {};
+\node[anchor=east,text=sea] at (129.000,138.820){$-2.94$};
+\node[anchor=east,text=slate] at (157.500,138.820){$[-5.48, -0.98]$};
+\node[anchor=center,text=slate] at (27.000,144.970){384};
+\draw[sea,line width=.85pt] (73.544,144.970)--(76.431,144.970);
+\fill[sea] (73.444,144.120) rectangle ++(0.200,1.700);
+\fill[sea] (76.331,144.120) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (75.000,144.970) {};
+\node[anchor=east,text=sea] at (129.000,144.970){$0.00$};
+\node[anchor=east,text=slate] at (157.500,144.970){$[-0.78, 0.77]$};
+\fill[band] (0.000,149.550) rectangle ++(158.000,7.000);
+\node[anchor=west,text=ink] at (1.300,153.100){\small\bfseries 04   M4-Continue vs. Direct};
+\node[anchor=east,text=slate] at (156.500,153.100){100 + 100 / 5 draws};
+\fill[slate!25] (37.800,157.150) rectangle ++(0.120,18.450);
+\fill[slate!25] (56.400,157.150) rectangle ++(0.120,18.450);
+\fill[slate!75] (75.000,157.150) rectangle ++(0.240,18.450);
+\fill[slate!25] (93.600,157.150) rectangle ++(0.120,18.450);
+\fill[slate!25] (112.200,157.150) rectangle ++(0.120,18.450);
+\node[anchor=west,text=sea] at (1.000,160.220){\bfseries Flash};
+\node[anchor=center,text=slate] at (27.000,160.220){256};
+\draw[sea,line width=.85pt] (75.744,160.220)--(79.836,160.220);
+\fill[sea] (75.644,159.370) rectangle ++(0.200,1.700);
+\fill[sea] (79.736,159.370) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (77.604,160.220) {};
+\node[anchor=east,text=sea] at (129.000,160.220){$+1.40$};
+\node[anchor=east,text=slate] at (157.500,160.220){$[0.40, 2.60]$};
+\node[anchor=west,text=gainblue] at (1.000,166.370){\bfseries 35B};
+\node[anchor=center,text=slate] at (27.000,166.370){256};
+\draw[gainblue,line width=.85pt] (74.628,166.370)--(76.860,166.370);
+\fill[gainblue] (74.528,165.520) rectangle ++(0.200,1.700);
+\fill[gainblue] (76.760,165.520) rectangle ++(0.200,1.700);
+\node[circle,fill=gainblue,draw=white,line width=.3pt,minimum size=1.8mm] at (75.558,166.370) {};
+\node[anchor=east,text=gainblue] at (129.000,166.370){$+0.30$};
+\node[anchor=east,text=slate] at (157.500,166.370){$[-0.20, 1.00]$};
+\node[anchor=west,text=violet] at (1.000,172.520){\bfseries Max};
+\node[anchor=center,text=slate] at (27.000,172.520){256};
+\draw[violet,line width=.85pt] (75.000,172.520)--(75.000,172.520);
+\fill[violet] (74.900,171.670) rectangle ++(0.200,1.700);
+\fill[violet] (74.900,171.670) rectangle ++(0.200,1.700);
+\node[circle,fill=violet,draw=white,line width=.3pt,minimum size=1.8mm] at (75.000,172.520) {};
+\node[anchor=east,text=violet] at (129.000,172.520){$0.00$};
+\node[anchor=east,text=slate] at (157.500,172.520){$[0.00, 0.00]$};
+\fill[band] (0.000,177.100) rectangle ++(158.000,7.000);
+\node[anchor=west,text=ink] at (1.300,180.650){\small\bfseries 05   Continue vs. restart on incomplete answers};
+\node[anchor=east,text=slate] at (156.500,180.650){1,859 pairs};
+\fill[slate!25] (37.800,184.700) rectangle ++(0.120,18.450);
+\fill[slate!25] (56.400,184.700) rectangle ++(0.120,18.450);
+\fill[slate!75] (75.000,184.700) rectangle ++(0.240,18.450);
+\fill[slate!25] (93.600,184.700) rectangle ++(0.120,18.450);
+\fill[slate!25] (112.200,184.700) rectangle ++(0.120,18.450);
+\node[anchor=west,text=sea] at (1.000,187.770){\bfseries Flash};
+\node[anchor=center,text=slate] at (27.000,187.770){480};
+\draw[sea,line width=.85pt] (95.449,187.770)--(111.450,187.770);
+\fill[sea] (95.349,186.920) rectangle ++(0.200,1.700);
+\fill[sea] (111.350,186.920) rectangle ++(0.200,1.700);
+\node[circle,fill=sea,draw=white,line width=.3pt,minimum size=1.8mm] at (103.174,187.770) {};
+\node[anchor=east,text=sea] at (129.000,187.770){$+15.15$};
+\node[anchor=east,text=slate] at (157.500,187.770){$[10.99, 19.60]$};
+\node[anchor=west,text=gainblue] at (1.000,193.920){\bfseries 35B};
+\node[anchor=center,text=slate] at (27.000,193.920){480};
+\draw[gainblue,line width=.85pt] (91.124,193.920)--(107.040,193.920);
+\fill[gainblue] (91.024,193.070) rectangle ++(0.200,1.700);
+\fill[gainblue] (106.940,193.070) rectangle ++(0.200,1.700);
+\node[circle,fill=gainblue,draw=white,line width=.3pt,minimum size=1.8mm] at (99.174,193.920) {};
+\node[anchor=east,text=gainblue] at (129.000,193.920){$+13.00$};
+\node[anchor=east,text=slate] at (157.500,193.920){$[8.67, 17.23]$};
+\node[anchor=west,text=violet] at (1.000,200.070){\bfseries Max};
+\node[anchor=center,text=slate] at (27.000,200.070){480};
+\draw[violet,line width=.85pt] (84.426,200.070)--(96.985,200.070);
+\fill[violet] (84.326,199.220) rectangle ++(0.200,1.700);
+\fill[violet] (96.885,199.220) rectangle ++(0.200,1.700);
+\node[circle,fill=violet,draw=white,line width=.3pt,minimum size=1.8mm] at (90.234,200.070) {};
+\node[anchor=east,text=violet] at (129.000,200.070){$+8.19$};
+\node[anchor=east,text=slate] at (157.500,200.070){$[5.07, 11.82]$};
+\end{tikzpicture}\captionof{figure}{Rows 01--04 use mean output budgets and resample batches. M3 uses earlier Flash draws; task-level M3 calibrates a separate Routing allowance. Row 04 uses $\lambda=1$. Row 05 fixes the second call at 480 new tokens and resamples questions, including all eligible draws. Each interval uses 4,000 resamples without adjustment for multiple comparisons. Conditional gains in 05 do not measure the benefit of paying for a probe in 04.}\end{panel}
+\end{document}
