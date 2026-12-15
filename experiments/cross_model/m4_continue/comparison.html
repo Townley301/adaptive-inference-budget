@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>M4-Continue 五轮对照 · COMP7608</title>
+<style>
+:root{--ink:#132f46;--muted:#4a6377;--line:#d5e0e6;--wash:#f1f5f7;--teal:#006b60;--tealbg:#e5f5f0;--rust:#9d410c}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f7;color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{margin:auto;background:white;padding:30px 48px 42px;max-width:1180px;border-top:6px solid var(--teal)}
+header,.section-head,.cardheader,.costline,.ci,.ticks,.toolbar,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+header,footer{font-size:13px;color:var(--muted)}
+header{padding-bottom:16px;border-bottom:1px solid var(--line)}
+header b{color:var(--teal);letter-spacing:1px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3vw,37px);line-height:1.35;letter-spacing:-.035em;margin:26px 0 9px}
+.intro{max-width:985px;color:var(--muted)}
+.toolbar{background:var(--wash);border-radius:10px;margin:24px 0 8px;padding:15px 19px;gap:14px}
+.toolbar p{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:5px}
+.switch{display:flex;gap:2px;background:white;padding:3px;border:1px solid #c7d5dd;border-radius:8px}
+.switch label{cursor:pointer;padding:7px 17px;font-size:14px;font-weight:600;border-radius:5px;text-align:center;white-space:nowrap;flex:auto}
+.switch label:hover{background:var(--wash)}
+input{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+.panel,.round{display:none}
+#draw:checked~.panel .round{display:inline}
+#draw:checked~.panel .question{display:none}
+.section-head{margin:28px 0 10px}
+.section-head p,.hint,.tiny{color:var(--muted);font-size:14px}
+h2{font-size:22px;letter-spacing:-.02em}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+article{border:1px solid #c7d6df;border-radius:12px;padding:18px 23px}
+h3{font-size:19px}
+.pill{border-radius:6px;padding:3px 9px;font-size:15px;background:var(--wash)}
+.up{color:var(--teal)}.down{color:var(--rust)}.even{color:var(--muted)}
+.pill.up{background:var(--tealbg)}.pill.down{background:#fff0e6}
+.scores{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;margin:17px 0 13px}
+.scores div:last-child{text-align:right;color:var(--teal)}
+.scores label{display:block;color:var(--muted);font-weight:550;font-size:14px}
+.scores b{font-size:clamp(29px,3.5vw,40px);line-height:1.18;letter-spacing:-1px}
+.scores>span{color:#678295;font-size:26px}
+.ci{font-size:14px;margin-top:20px}.ci>span{color:var(--muted)}
+.rail{height:3px;margin:19px 6px 12px;position:relative;background:#dbe5e9}
+.rail:after{position:absolute;left:50%;top:-12px;height:27px;border-left:1px dashed #627989;content:""}
+.band{position:absolute;height:5px;top:-1px;background:currentColor;z-index:1}
+.band:before,.band:after{position:absolute;content:"";top:-4px;height:13px;width:2px;background:currentColor}
+.band:before{left:-1px}.band:after{right:-1px}
+.dot{position:absolute;z-index:2;top:-6px;width:15px;height:15px;margin-left:-7.5px;background:currentColor;border-radius:50%;border:2px solid white}
+.ticks{font-size:12px;color:var(--muted);position:relative}
+.ticks span:nth-child(2){position:absolute;left:50%;transform:translateX(-50%)}
+.costline{border-top:1px solid var(--line);padding-top:13px;margin-top:13px;font-size:15px}
+.costline>span{font-weight:650}
+.tiny{font-size:13px;margin-top:4px}
+.sep{padding:0 3px}
+.unavailable{background:var(--wash);color:var(--muted)}
+.unavailable p{margin-top:14px}
+.hint{margin-top:10px}
+.strategy{margin-top:20px}
+.strategy h3{margin-bottom:7px;font-size:17px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+td,th{text-align:right;padding:8px 9px;border-bottom:1px solid var(--line)}
+th:first-child{text-align:left}
+thead th{color:var(--muted);font-size:13px;background:var(--wash);font-weight:650}
+tbody th{font-weight:550}
+tbody tr.main{background:var(--tealbg)}
+tbody tr.main th{box-shadow:inset 4px 0 0 var(--teal);font-weight:700}
+tbody tr.base th{box-shadow:inset 4px 0 0 #7995aa}
+tbody tr:hover:not(.main){background:#f6f8fa}
+tbody td:nth-child(4){color:var(--muted);font-size:13px}
+details,.notes,footer{border-top:1px solid var(--line);margin-top:25px;padding-top:16px}
+summary{cursor:pointer;font-weight:600}
+summary:focus-visible{outline:3px solid #bb6311}
+dl{display:grid;grid-template-columns:172px 1fr}
+dt,dd{padding:7px 0;margin:0;font-size:14px;border-bottom:1px solid var(--line)}
+dt{font-weight:650}dd{color:var(--muted)}
+.notes ul{padding-left:18px;font-size:14px;color:var(--muted)}
+.notes li+li{margin-top:6px}
+@media(max-width:950px){
+ main{padding:23px}
+ article{padding:16px}.switch label{padding:7px 12px}
+ td,th{padding:8px 5px;font-size:13px}
+}
+@media(max-width:800px){
+ main{padding:17px 15px 28px}.intro{font-size:14px}
+ .cards{grid-template-columns:1fr;gap:12px}
+ .toolbar{padding:12px;flex-direction:column;align-items:stretch}
+ .switch label{padding:8px 3px;font-size:13px}
+ .cardheader h3{font-size:17px}.pill{font-size:13px;padding:3px 6px}
+ h2{font-size:20px}.section-head{gap:2px;margin-top:22px}
+ .section-head p,.hint{font-size:13px}
+ table,tbody{display:block}
+ thead{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+ tbody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-bottom:9px;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+ tbody td,tbody th{display:block;white-space:normal;text-align:left;border:0;padding:6px 9px;grid-column:span 2;font-size:14px}
+ tbody th{grid-column:1/-1;background:var(--wash)}
+ tbody tr.main th{background:#d8eee9}
+ tbody td:before{display:block;content:attr(data-title);font-size:12px;color:var(--muted)}
+ tbody td:nth-child(4){font-size:13px;color:var(--ink)}
+ tbody td:nth-child(2),tbody td:nth-child(3){grid-column:span 1}
+ tbody td:nth-child(4){grid-column:span 4}
+ .panel256 tbody td:nth-child(n+8){grid-column:span 3}
+ dl{display:block}dt{border:0;padding-bottom:0}dd{padding-top:0}
+}
+@media(max-width:640px){
+ tbody tr{grid-template-columns:repeat(12,minmax(0,1fr))}
+ tbody td{grid-column:span 4}
+ tbody td:nth-child(2),tbody td:nth-child(3){grid-column:span 3}
+ tbody td:nth-child(4){grid-column:span 6}
+ .panel256 tbody td:nth-child(n+8){grid-column:span 6}
+}
+@media(max-width:380px){
+ .switch label{font-size:12px;padding:7px 1px}
+ .toolbar{padding:8px}tbody td{padding:6px 4px;font-size:13px}
+ .costline>span{font-size:13px}.tiny{font-size:12px}
+}
+@media print{
+ @page{size:A4;margin:10mm}
+ main{padding:0}body{background:white}
+ .toolbar,input,details{display:none}
+ .panel{display:block;break-before:page}.panel256{break-before:auto}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .strategy,article{break-inside:avoid}
+}
+#b256:checked~.toolbar label[for="b256"]{background:var(--ink);color:white}#b256:focus-visible~.toolbar label[for="b256"]{outline:3px solid #d87f24;outline-offset:2px}#b256:checked~.panel256{display:block}#b320:checked~.toolbar label[for="b320"]{background:var(--ink);color:white}#b320:focus-visible~.toolbar label[for="b320"]{outline:3px solid #d87f24;outline-offset:2px}#b320:checked~.panel320{display:block}#b360:checked~.toolbar label[for="b360"]{background:var(--ink);color:white}#b360:focus-visible~.toolbar label[for="b360"]{outline:3px solid #d87f24;outline-offset:2px}#b360:checked~.panel360{display:block}#b400:checked~.toolbar label[for="b400"]{background:var(--ink);color:white}#b400:focus-visible~.toolbar label[for="b400"]{outline:3px solid #d87f24;outline-offset:2px}#b400:checked~.panel400{display:block}#one:checked~.toolbar label[for="one"]{background:var(--ink);color:white}#one:focus-visible~.toolbar label[for="one"]{outline:3px solid #d87f24;outline-offset:2px}#draw:checked~.toolbar label[for="draw"]{background:var(--ink);color:white}#draw:focus-visible~.toolbar label[for="draw"]{outline:3px solid #d87f24;outline-offset:2px}</style>
+</head>
+<body><main>
+<header><b>COMP7608 &nbsp; / &nbsp; M4-CONTINUE</b><span>两款 Qwen &nbsp; · &nbsp; 200 道测试题 &nbsp; · &nbsp; 5 轮采样</span></header>
+<h1>短答后选择性续写，准确率有何变化？</h1>
+<p class="intro">Direct 直接选择短答或长答。M4-Continue 还可以先试答，遇到截断或无法解析的答案时，在预算允许下带着已有步骤继续作答。</p>
+<input type="radio" id="b256" name="limit" aria-label="输出 256" checked><input type="radio" id="b320" name="limit" aria-label="总量 320"><input type="radio" id="b360" name="limit" aria-label="总量 360"><input type="radio" id="b400" name="limit" aria-label="总量 400"><input type="radio" id="one" name="unit" aria-label="每题平均" checked><input type="radio" id="draw" name="unit" aria-label="平均每轮合计">
+<div class="toolbar">
+  <div><p>每题平均预算（tokens）</p><div class="switch"><label for="b256">输出 256</label><label for="b320">总量 320</label><label for="b360">总量 360</label><label for="b400">总量 400</label></div></div>
+  <div><p>用量显示单位（tokens）</p><div class="switch"><label for="one">每题平均</label><label for="draw">平均每轮合计</label></div></div>
+</div>
+
+    <section class="panel panel256">
+      <div class="section-head"><h2>Direct 与 M4-Continue</h2><p>仅计输出 · 每题预算 256 tokens</p></div>
+      <div class="cards">
+    <article>
+      <div class="cardheader"><h3>Qwen4-Max</h3><strong class="pill even">0.0 个百分点</strong></div>
+      <div class="scores">
+        <div><label>Direct</label><b>91.0%</b></div>
+        <span aria-hidden="true">→</span>
+        <div><label>M4-Continue</label><b>91.0%</b></div>
+      </div>
+      <div class="ci"><span>增益的 95% 区间</span><b>[0.0, 0.0]</b></div>
+      <div class="rail even" aria-hidden="true">
+        <span class="band" style="left:50.000000%;width:0.000000%"></span>
+        <span class="dot" style="left:50.000000%"></span>
+      </div>
+      <div class="ticks" aria-hidden="true"><span>−3</span><span>0</span><span>+3</span></div>
+      <div class="costline"><b>总用量</b><span><span class="question">276.47</span><span class="round">55,293.6</span> → <span class="question">276.47</span><span class="round">55,293.6</span></span></div>
+      <div class="tiny">输入与输出合计<span class="question">每题</span><span class="round">每轮</span>相同
+       <span class="sep">·</span> 平均每轮续答 0.0 题</div>
+    </article>
+    <article>
+      <div class="cardheader"><h3>Qwen4-35B-A3B</h3><strong class="pill up">+0.3 个百分点</strong></div>
+      <div class="scores">
+        <div><label>Direct</label><b>72.0%</b></div>
+        <span aria-hidden="true">→</span>
+        <div><label>M4-Continue</label><b>72.3%</b></div>
+      </div>
+      <div class="ci"><span>增益的 95% 区间</span><b>[−0.2, +1.0]</b></div>
+      <div class="rail up" aria-hidden="true">
+        <span class="band" style="left:46.666667%;width:20.000000%"></span>
+        <span class="dot" style="left:55.000000%"></span>
+      </div>
+      <div class="ticks" aria-hidden="true"><span>−3</span><span>0</span><span>+3</span></div>
+      <div class="costline"><b>总用量</b><span><span class="question">333.12</span><span class="round">66,624.8</span> → <span class="question">341.00</span><span class="round">68,200.8</span></span></div>
+      <div class="tiny">输入与输出合计<span class="question">每题</span><span class="round">每轮</span>增加 <span class="question">7.88</span><span class="round">1,576.0</span>
+       <span class="sep">·</span> 平均每轮续答 7.8 题</div>
+    </article></div>
+      <p class="hint">点为 M4-Continue 相对 Direct 的准确率增益，横线为 95% 配对区间，单位为百分点。中线代表两种策略准确率相同，各档共用刻度。</p>
+      <div class="section-head"><h2>策略明细</h2><p>每批 20 题 · 批次上限 5,120 tokens</p></div>
+      <p class="hint">本档只约束输出，输入另计。输入量由总量减去输出量得到。增益与区间以同模型、同预算的 Direct 为基准。试答与再答题数均为每轮 200 题的平均计数。</p>
+      <div class="strategy"><h3>Qwen4-Max</h3><table aria-label="Qwen4-Max 输出 256"><thead><tr><th scope="col">策略</th><th scope="col">准确率</th><th scope="col">增益</th><th scope="col">95% 区间</th><th scope="col">输入</th><th scope="col">输出</th><th scope="col">总量</th><th scope="col">试答题数</th><th scope="col">再答题数</th></tr></thead><tbody><tr class="base"><th scope="row">Direct</th><td data-title="准确率">91.0%</td><td data-title="增益">基准</td><td data-title="95% 区间">—</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">165.93</span><span class="round">33,186.6</span></td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class="main"><th scope="row">M4-Continue</th><td data-title="准确率">91.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">165.93</span><span class="round">33,186.6</span></td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">M4-Restart</th><td data-title="准确率">91.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">165.93</span><span class="round">33,186.6</span></td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">All-Continue</th><td data-title="准确率">95.3%</td><td data-title="增益"><b class="up">+4.3</b></td><td data-title="95% 区间">[+2.3, +6.4]</td><td data-title="输入"><span class="question">245.23</span><span class="round">49,045.8</span></td><td data-title="输出"><span class="question">173.99</span><span class="round">34,797.2</span></td><td data-title="总量"><span class="question">419.21</span><span class="round">83,843.0</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">105.0</td></tr><tr class=""><th scope="row">M4-Hybrid</th><td data-title="准确率">91.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">165.93</span><span class="round">33,186.6</span></td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">All-Restart</th><td data-title="准确率">89.7%</td><td data-title="增益"><b class="down">−1.3</b></td><td data-title="95% 区间">[−3.0, 0.0]</td><td data-title="输入"><span class="question">166.87</span><span class="round">33,374.6</span></td><td data-title="输出"><span class="question">205.41</span><span class="round">41,081.0</span></td><td data-title="总量"><span class="question">372.28</span><span class="round">74,455.6</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">100.4</td></tr><tr class=""><th scope="row">All-Hybrid</th><td data-title="准确率">92.1%</td><td data-title="增益"><b class="up">+1.1</b></td><td data-title="95% 区间">[0.0, +2.2]</td><td data-title="输入"><span class="question">193.67</span><span class="round">38,733.4</span></td><td data-title="输出"><span class="question">195.12</span><span class="round">39,024.0</span></td><td data-title="总量"><span class="question">388.79</span><span class="round">77,757.4</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">102.4</td></tr><tr class=""><th scope="row">Route 2</th><td data-title="准确率">91.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">165.93</span><span class="round">33,186.6</span></td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">Length</th><td data-title="准确率">90.9%</td><td data-title="增益"><b class="down">−0.1</b></td><td data-title="95% 区间">[−0.3, 0.0]</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">165.91</span><span class="round">33,182.4</span></td><td data-title="总量"><span class="question">276.45</span><span class="round">55,289.4</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr></tbody></table></div><div class="strategy"><h3>Qwen4-35B-A3B</h3><table aria-label="Qwen4-35B-A3B 输出 256"><thead><tr><th scope="col">策略</th><th scope="col">准确率</th><th scope="col">增益</th><th scope="col">95% 区间</th><th scope="col">输入</th><th scope="col">输出</th><th scope="col">总量</th><th scope="col">试答题数</th><th scope="col">再答题数</th></tr></thead><tbody><tr class="base"><th scope="row">Direct</th><td data-title="准确率">72.0%</td><td data-title="增益">基准</td><td data-title="95% 区间">—</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">222.59</span><span class="round">44,517.8</span></td><td data-title="总量"><span class="question">333.12</span><span class="round">66,624.8</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class="main"><th scope="row">M4-Continue</th><td data-title="准确率">72.3%</td><td data-title="增益"><b class="up">+0.3</b></td><td data-title="95% 区间">[−0.2, +1.0]</td><td data-title="输入"><span class="question">119.36</span><span class="round">23,871.8</span></td><td data-title="输出"><span class="question">221.65</span><span class="round">44,329.0</span></td><td data-title="总量"><span class="question">341.00</span><span class="round">68,200.8</span></td><td data-title="试答题数">11.0</td><td data-title="再答题数">7.8</td></tr><tr class=""><th scope="row">M4-Restart</th><td data-title="准确率">72.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">222.59</span><span class="round">44,517.8</span></td><td data-title="总量"><span class="question">333.12</span><span class="round">66,624.8</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">All-Continue</th><td data-title="准确率">78.9%</td><td data-title="增益"><b class="up">+6.9</b></td><td data-title="95% 区间">[+3.7, +10.5]</td><td data-title="输入"><span class="question">260.36</span><span class="round">52,071.0</span></td><td data-title="输出"><span class="question">227.59</span><span class="round">45,518.6</span></td><td data-title="总量"><span class="question">487.95</span><span class="round">97,589.6</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">118.0</td></tr><tr class=""><th scope="row">M4-Hybrid</th><td data-title="准确率">72.3%</td><td data-title="增益"><b class="up">+0.3</b></td><td data-title="95% 区间">[−0.2, +1.0]</td><td data-title="输入"><span class="question">119.36</span><span class="round">23,871.8</span></td><td data-title="输出"><span class="question">221.65</span><span class="round">44,329.0</span></td><td data-title="总量"><span class="question">341.00</span><span class="round">68,200.8</span></td><td data-title="试答题数">11.0</td><td data-title="再答题数">7.8</td></tr><tr class=""><th scope="row">All-Restart</th><td data-title="准确率">66.9%</td><td data-title="增益"><b class="down">−5.1</b></td><td data-title="95% 区间">[−8.0, −2.6]</td><td data-title="输入"><span class="question">166.20</span><span class="round">33,239.4</span></td><td data-title="输出"><span class="question">237.26</span><span class="round">47,452.6</span></td><td data-title="总量"><span class="question">403.46</span><span class="round">80,692.0</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">101.4</td></tr><tr class=""><th scope="row">All-Hybrid</th><td data-title="准确率">71.9%</td><td data-title="增益"><b class="down">−0.1</b></td><td data-title="95% 区间">[−2.1, +2.2]</td><td data-title="输入"><span class="question">209.70</span><span class="round">41,940.4</span></td><td data-title="输出"><span class="question">233.49</span><span class="round">46,698.6</span></td><td data-title="总量"><span class="question">443.19</span><span class="round">88,639.0</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">109.0</td></tr><tr class=""><th scope="row">Route 2</th><td data-title="准确率">72.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">222.59</span><span class="round">44,517.8</span></td><td data-title="总量"><span class="question">333.12</span><span class="round">66,624.8</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">Length</th><td data-title="准确率">71.2%</td><td data-title="增益"><b class="down">−0.8</b></td><td data-title="95% 区间">[−2.7, +1.1]</td><td data-title="输入"><span class="question">110.53</span><span class="round">22,107.0</span></td><td data-title="输出"><span class="question">221.45</span><span class="round">44,290.2</span></td><td data-title="总量"><span class="question">331.99</span><span class="round">66,397.2</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr></tbody></table></div>
+    </section>
+    <section class="panel panel320">
+      <div class="section-head"><h2>Direct 与 M4-Continue</h2><p>输入和输出合计 · 每题预算 320 tokens</p></div>
+      <div class="cards">
+    <article>
+      <div class="cardheader"><h3>Qwen4-Max</h3><strong class="pill even">0.0 个百分点</strong></div>
+      <div class="scores">
+        <div><label>Direct</label><b>90.1%</b></div>
+        <span aria-hidden="true">→</span>
+        <div><label>M4-Continue</label><b>90.1%</b></div>
+      </div>
+      <div class="ci"><span>增益的 95% 区间</span><b>[0.0, 0.0]</b></div>
+      <div class="rail even" aria-hidden="true">
+        <span class="band" style="left:50.000000%;width:0.000000%"></span>
+        <span class="dot" style="left:50.000000%"></span>
+      </div>
+      <div class="ticks" aria-hidden="true"><span>−3</span><span>0</span><span>+3</span></div>
+      <div class="costline"><b>总用量</b><span><span class="question">272.41</span><span class="round">54,482.2</span> → <span class="question">272.41</span><span class="round">54,482.2</span></span></div>
+      <div class="tiny">输入与输出合计<span class="question">每题</span><span class="round">每轮</span>相同
+       <span class="sep">·</span> 平均每轮续答 0.0 题</div>
+    </article>
+    <article>
+      <div class="cardheader"><h3>Qwen4-35B-A3B</h3><strong class="pill down">−0.5 个百分点</strong></div>
+      <div class="scores">
+        <div><label>Direct</label><b>67.3%</b></div>
+        <span aria-hidden="true">→</span>
+        <div><label>M4-Continue</label><b>66.8%</b></div>
+      </div>
+      <div class="ci"><span>增益的 95% 区间</span><b>[−2.2, +0.8]</b></div>
+      <div class="rail down" aria-hidden="true">
+        <span class="band" style="left:13.333333%;width:50.000000%"></span>
+        <span class="dot" style="left:41.666667%"></span>
+      </div>
+      <div class="ticks" aria-hidden="true"><span>−3</span><span>0</span><span>+3</span></div>
+      <div class="costline"><b>总用量</b><span><span class="question">303.50</span><span class="round">60,700.4</span> → <span class="question">304.36</span><span class="round">60,871.4</span></span></div>
+      <div class="tiny">输入与输出合计<span class="question">每题</span><span class="round">每轮</span>增加 <span class="question">0.85</span><span class="round">171.0</span>
+       <span class="sep">·</span> 平均每轮续答 6.8 题</div>
+    </article></div>
+      <p class="hint">点为 M4-Continue 相对 Direct 的准确率增益，横线为 95% 配对区间，单位为百分点。中线代表两种策略准确率相同，各档共用刻度。</p>
+      <div class="section-head"><h2>策略明细</h2><p>每批 20 题 · 批次上限 6,400 tokens</p></div>
+      <p class="hint">本档约束输入与输出的总和。成本表未单列输入和输出，因此只展示总量。增益与区间以同模型、同预算的 Direct 为基准。试答与再答题数均为每轮 200 题的平均计数。</p>
+      <div class="strategy"><h3>Qwen4-Max</h3><table aria-label="Qwen4-Max 总量 320"><thead><tr><th scope="col">策略</th><th scope="col">准确率</th><th scope="col">增益</th><th scope="col">95% 区间</th><th scope="col">总量</th><th scope="col">试答题数</th><th scope="col">再答题数</th></tr></thead><tbody><tr class="base"><th scope="row">Direct</th><td data-title="准确率">90.1%</td><td data-title="增益">基准</td><td data-title="95% 区间">—</td><td data-title="总量"><span class="question">272.41</span><span class="round">54,482.2</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class="main"><th scope="row">M4-Continue</th><td data-title="准确率">90.1%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="总量"><span class="question">272.41</span><span class="round">54,482.2</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">M4-Restart</th><td data-title="准确率">90.1%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="总量"><span class="question">272.41</span><span class="round">54,482.2</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">All-Continue</th><td data-title="准确率">70.2%</td><td data-title="增益"><b class="down">−19.9</b></td><td data-title="95% 区间">[−25.9, −13.5]</td><td data-title="总量"><span class="question">292.08</span><span class="round">58,415.6</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">50.0</td></tr></tbody></table></div><div class="strategy"><h3>Qwen4-35B-A3B</h3><table aria-label="Qwen4-35B-A3B 总量 320"><thead><tr><th scope="col">策略</th><th scope="col">准确率</th><th scope="col">增益</th><th scope="col">95% 区间</th><th scope="col">总量</th><th scope="col">试答题数</th><th scope="col">再答题数</th></tr></thead><tbody><tr class="base"><th scope="row">Direct</th><td data-title="准确率">67.3%</td><td data-title="增益">基准</td><td data-title="95% 区间">—</td><td data-title="总量"><span class="question">303.50</span><span class="round">60,700.4</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class="main"><th scope="row">M4-Continue</th><td data-title="准确率">66.8%</td><td data-title="增益"><b class="down">−0.5</b></td><td data-title="95% 区间">[−2.2, +0.8]</td><td data-title="总量"><span class="question">304.36</span><span class="round">60,871.4</span></td><td data-title="试答题数">10.0</td><td data-title="再答题数">6.8</td></tr><tr class=""><th scope="row">M4-Restart</th><td data-title="准确率">67.3%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="总量"><span class="question">303.50</span><span class="round">60,700.4</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">All-Continue</th><td data-title="准确率">52.1%</td><td data-title="增益"><b class="down">−15.2</b></td><td data-title="95% 区间">[−19.8, −11.2]</td><td data-title="总量"><span class="question">295.50</span><span class="round">59,100.0</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">43.2</td></tr></tbody></table></div>
+    </section>
+    <section class="panel panel360">
+      <div class="section-head"><h2>Direct 与 M4-Continue</h2><p>输入和输出合计 · 每题预算 360 tokens</p></div>
+      <div class="cards">
+    <article>
+      <div class="cardheader"><h3>Qwen4-Max</h3><strong class="pill even">0.0 个百分点</strong></div>
+      <div class="scores">
+        <div><label>Direct</label><b>91.0%</b></div>
+        <span aria-hidden="true">→</span>
+        <div><label>M4-Continue</label><b>91.0%</b></div>
+      </div>
+      <div class="ci"><span>增益的 95% 区间</span><b>[0.0, 0.0]</b></div>
+      <div class="rail even" aria-hidden="true">
+        <span class="band" style="left:50.000000%;width:0.000000%"></span>
+        <span class="dot" style="left:50.000000%"></span>
+      </div>
+      <div class="ticks" aria-hidden="true"><span>−3</span><span>0</span><span>+3</span></div>
+      <div class="costline"><b>总用量</b><span><span class="question">276.47</span><span class="round">55,293.6</span> → <span class="question">276.47</span><span class="round">55,293.6</span></span></div>
+      <div class="tiny">输入与输出合计<span class="question">每题</span><span class="round">每轮</span>相同
+       <span class="sep">·</span> 平均每轮续答 0.0 题</div>
+    </article>
+    <article>
+      <div class="cardheader"><h3>Qwen4-35B-A3B</h3><strong class="pill up">+0.1 个百分点</strong></div>
+      <div class="scores">
+        <div><label>Direct</label><b>71.4%</b></div>
+        <span aria-hidden="true">→</span>
+        <div><label>M4-Continue</label><b>71.5%</b></div>
+      </div>
+      <div class="ci"><span>增益的 95% 区间</span><b>[−0.6, +0.9]</b></div>
+      <div class="rail up" aria-hidden="true">
+        <span class="band" style="left:40.000000%;width:25.000000%"></span>
+        <span class="dot" style="left:51.666667%"></span>
+      </div>
+      <div class="ticks" aria-hidden="true"><span>−3</span><span>0</span><span>+3</span></div>
+      <div class="costline"><b>总用量</b><span><span class="question">329.32</span><span class="round">65,863.4</span> → <span class="question">333.31</span><span class="round">66,662.8</span></span></div>
+      <div class="tiny">输入与输出合计<span class="question">每题</span><span class="round">每轮</span>增加 <span class="question">4.00</span><span class="round">799.4</span>
+       <span class="sep">·</span> 平均每轮续答 7.8 题</div>
+    </article></div>
+      <p class="hint">点为 M4-Continue 相对 Direct 的准确率增益，横线为 95% 配对区间，单位为百分点。中线代表两种策略准确率相同，各档共用刻度。</p>
+      <div class="section-head"><h2>策略明细</h2><p>每批 20 题 · 批次上限 7,200 tokens</p></div>
+      <p class="hint">本档约束输入与输出的总和。成本表未单列输入和输出，因此只展示总量。增益与区间以同模型、同预算的 Direct 为基准。试答与再答题数均为每轮 200 题的平均计数。</p>
+      <div class="strategy"><h3>Qwen4-Max</h3><table aria-label="Qwen4-Max 总量 360"><thead><tr><th scope="col">策略</th><th scope="col">准确率</th><th scope="col">增益</th><th scope="col">95% 区间</th><th scope="col">总量</th><th scope="col">试答题数</th><th scope="col">再答题数</th></tr></thead><tbody><tr class="base"><th scope="row">Direct</th><td data-title="准确率">91.0%</td><td data-title="增益">基准</td><td data-title="95% 区间">—</td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class="main"><th scope="row">M4-Continue</th><td data-title="准确率">91.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">M4-Restart</th><td data-title="准确率">91.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">All-Continue</th><td data-title="准确率">80.0%</td><td data-title="增益"><b class="down">−11.0</b></td><td data-title="95% 区间">[−16.9, −5.5]</td><td data-title="总量"><span class="question">331.68</span><span class="round">66,335.0</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">69.6</td></tr></tbody></table></div><div class="strategy"><h3>Qwen4-35B-A3B</h3><table aria-label="Qwen4-35B-A3B 总量 360"><thead><tr><th scope="col">策略</th><th scope="col">准确率</th><th scope="col">增益</th><th scope="col">95% 区间</th><th scope="col">总量</th><th scope="col">试答题数</th><th scope="col">再答题数</th></tr></thead><tbody><tr class="base"><th scope="row">Direct</th><td data-title="准确率">71.4%</td><td data-title="增益">基准</td><td data-title="95% 区间">—</td><td data-title="总量"><span class="question">329.32</span><span class="round">65,863.4</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class="main"><th scope="row">M4-Continue</th><td data-title="准确率">71.5%</td><td data-title="增益"><b class="up">+0.1</b></td><td data-title="95% 区间">[−0.6, +0.9]</td><td data-title="总量"><span class="question">333.31</span><span class="round">66,662.8</span></td><td data-title="试答题数">11.0</td><td data-title="再答题数">7.8</td></tr><tr class=""><th scope="row">M4-Restart</th><td data-title="准确率">71.4%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="总量"><span class="question">329.32</span><span class="round">65,863.4</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">All-Continue</th><td data-title="准确率">59.5%</td><td data-title="增益"><b class="down">−11.9</b></td><td data-title="95% 区间">[−16.2, −7.6]</td><td data-title="总量"><span class="question">335.89</span><span class="round">67,177.8</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">62.0</td></tr></tbody></table></div>
+    </section>
+    <section class="panel panel400">
+      <div class="section-head"><h2>Direct 与 M4-Continue</h2><p>输入和输出合计 · 每题预算 400 tokens</p></div>
+      <div class="cards">
+    <article>
+      <div class="cardheader"><h3>Qwen4-Max</h3><strong class="pill even">0.0 个百分点</strong></div>
+      <div class="scores">
+        <div><label>Direct</label><b>91.0%</b></div>
+        <span aria-hidden="true">→</span>
+        <div><label>M4-Continue</label><b>91.0%</b></div>
+      </div>
+      <div class="ci"><span>增益的 95% 区间</span><b>[0.0, 0.0]</b></div>
+      <div class="rail even" aria-hidden="true">
+        <span class="band" style="left:50.000000%;width:0.000000%"></span>
+        <span class="dot" style="left:50.000000%"></span>
+      </div>
+      <div class="ticks" aria-hidden="true"><span>−3</span><span>0</span><span>+3</span></div>
+      <div class="costline"><b>总用量</b><span><span class="question">276.47</span><span class="round">55,293.6</span> → <span class="question">276.47</span><span class="round">55,293.6</span></span></div>
+      <div class="tiny">输入与输出合计<span class="question">每题</span><span class="round">每轮</span>相同
+       <span class="sep">·</span> 平均每轮续答 0.0 题</div>
+    </article>
+    <article>
+      <div class="cardheader"><h3>Qwen4-35B-A3B</h3><strong class="pill down">−0.2 个百分点</strong></div>
+      <div class="scores">
+        <div><label>Direct</label><b>73.9%</b></div>
+        <span aria-hidden="true">→</span>
+        <div><label>M4-Continue</label><b>73.7%</b></div>
+      </div>
+      <div class="ci"><span>增益的 95% 区间</span><b>[−2.2, +1.2]</b></div>
+      <div class="rail down" aria-hidden="true">
+        <span class="band" style="left:13.333333%;width:56.666667%"></span>
+        <span class="dot" style="left:46.666667%"></span>
+      </div>
+      <div class="ticks" aria-hidden="true"><span>−3</span><span>0</span><span>+3</span></div>
+      <div class="costline"><b>总用量</b><span><span class="question">342.02</span><span class="round">68,403.4</span> → <span class="question">347.85</span><span class="round">69,570.8</span></span></div>
+      <div class="tiny">输入与输出合计<span class="question">每题</span><span class="round">每轮</span>增加 <span class="question">5.84</span><span class="round">1,167.4</span>
+       <span class="sep">·</span> 平均每轮续答 7.8 题</div>
+    </article></div>
+      <p class="hint">点为 M4-Continue 相对 Direct 的准确率增益，横线为 95% 配对区间，单位为百分点。中线代表两种策略准确率相同，各档共用刻度。</p>
+      <div class="section-head"><h2>策略明细</h2><p>每批 20 题 · 批次上限 8,000 tokens</p></div>
+      <p class="hint">本档约束输入与输出的总和。成本表未单列输入和输出，因此只展示总量。增益与区间以同模型、同预算的 Direct 为基准。试答与再答题数均为每轮 200 题的平均计数。</p>
+      <div class="strategy"><h3>Qwen4-Max</h3><table aria-label="Qwen4-Max 总量 400"><thead><tr><th scope="col">策略</th><th scope="col">准确率</th><th scope="col">增益</th><th scope="col">95% 区间</th><th scope="col">总量</th><th scope="col">试答题数</th><th scope="col">再答题数</th></tr></thead><tbody><tr class="base"><th scope="row">Direct</th><td data-title="准确率">91.0%</td><td data-title="增益">基准</td><td data-title="95% 区间">—</td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class="main"><th scope="row">M4-Continue</th><td data-title="准确率">91.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">M4-Restart</th><td data-title="准确率">91.0%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="总量"><span class="question">276.47</span><span class="round">55,293.6</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">All-Continue</th><td data-title="准确率">85.8%</td><td data-title="增益"><b class="down">−5.2</b></td><td data-title="95% 区间">[−9.7, −1.1]</td><td data-title="总量"><span class="question">362.61</span><span class="round">72,522.8</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">83.2</td></tr></tbody></table></div><div class="strategy"><h3>Qwen4-35B-A3B</h3><table aria-label="Qwen4-35B-A3B 总量 400"><thead><tr><th scope="col">策略</th><th scope="col">准确率</th><th scope="col">增益</th><th scope="col">95% 区间</th><th scope="col">总量</th><th scope="col">试答题数</th><th scope="col">再答题数</th></tr></thead><tbody><tr class="base"><th scope="row">Direct</th><td data-title="准确率">73.9%</td><td data-title="增益">基准</td><td data-title="95% 区间">—</td><td data-title="总量"><span class="question">342.02</span><span class="round">68,403.4</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class="main"><th scope="row">M4-Continue</th><td data-title="准确率">73.7%</td><td data-title="增益"><b class="down">−0.2</b></td><td data-title="95% 区间">[−2.2, +1.2]</td><td data-title="总量"><span class="question">347.85</span><span class="round">69,570.8</span></td><td data-title="试答题数">11.0</td><td data-title="再答题数">7.8</td></tr><tr class=""><th scope="row">M4-Restart</th><td data-title="准确率">73.9%</td><td data-title="增益"><b class="even">0.0</b></td><td data-title="95% 区间">[0.0, 0.0]</td><td data-title="总量"><span class="question">342.02</span><span class="round">68,403.4</span></td><td data-title="试答题数">0.0</td><td data-title="再答题数">0.0</td></tr><tr class=""><th scope="row">All-Continue</th><td data-title="准确率">64.9%</td><td data-title="增益"><b class="down">−9.0</b></td><td data-title="95% 区间">[−13.7, −4.1]</td><td data-title="总量"><span class="question">375.66</span><span class="round">75,131.2</span></td><td data-title="试答题数">200.0</td><td data-title="再答题数">77.0</td></tr></tbody></table></div>
+    </section>
+<details><summary>各策略如何作答？</summary><dl>
+<dt>Direct</dt><dd>用开发集中最相近的 30 道题估计收益与用量，在短答（上限 96 tokens）和长答（上限 480 tokens）之间选择。每题只答一次。</dd>
+<dt>M4</dt><dd>在直接作答之外加入试答选项。根据开发集估计，试答更划算且能为二次作答预留预算时才试答。</dd>
+<dt>All</dt><dd>每题都先做短答。只有短答被截断或无法解析且预算足够时才再次请求。</dd>
+<dt>Continue / Restart</dt><dd>Continue 在二次请求中附上之前的作答，Restart 只提供原题并从头作答。</dd>
+<dt>Hybrid</dt><dd>依据开发集估计的收益和成本，为每题选择续答或从头作答。</dd>
+<dt>Route 2 / Length</dt><dd>Route 2 在预计长答能提高正确率且预算充足时选择长答。Length 优先为题干短的题分配长答。</dd>
+</dl></details>
+<section class="notes"><h3>怎样读这组结果</h3>
+<ul>
+<li>开发集和混合测试集各 200 题。测试集含 100 道 GSM8K 和 100 道较难数学题。五轮使用同一套题，每轮 10 批，并没有增加独立题目数。</li>
+<li>主表只使用五轮汇总行。每轮用量为 200 题的整轮合计，按五轮取平均。每题平均用量再除以 200。试答与再答题数也按五轮取平均，因此可以有小数。</li>
+<li>输出档只约束生成量，总量档同时约束输入与输出。若任一批的基础输入加每题 96 tokens 的预留超过预算，脚本跳过该档。两个模型的三个总量档都有记录。</li>
+<li>在同一个批次内先对五轮配对差值取平均，再对 10 批有放回抽样 4,000 次。区间仅表示同一模型内部相对 Direct 的差值，不能直接解读为模型间的差异。</li>
+<li>各策略复用候选回答，策略用量不能相加估算 API 账单。计量单位是 token，不同模型的分词和单价可能不同。</li>
+</ul></section>
+<footer><span>Adaptive Inference Budget Allocation</span><span>五轮配对回放 · 本地离线报告</span></footer>
+</main></body></html>

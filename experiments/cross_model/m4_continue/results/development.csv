@@ -1,0 +1,7 @@
+model,path,n,correct,accuracy,mean_tokens,mean_utility
+qwen4-max,short,200,120,60.0,192.555,0.407445
+qwen4-max,long,200,185,92.5,246.785,0.678215
+qwen4-max,probe_continue,200,187,93.5,367.66,0.56734
+qwen4-35b-a3b,short,200,86,43.0,199.315,0.230685
+qwen4-35b-a3b,long,200,161,80.5,307.54,0.49746
+qwen4-35b-a3b,probe_continue,200,173,86.5,475.79,0.38921

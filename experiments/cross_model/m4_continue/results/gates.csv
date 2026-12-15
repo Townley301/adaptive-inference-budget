@@ -1,0 +1,5 @@
+model,mode,n,long_preferred,probe_preferred,max_probe_margin
+qwen4-max,restart,200,200,0,-0.00033333
+qwen4-max,continue,200,200,0,-0.00956667
+qwen4-35b-a3b,restart,200,200,0,-0.05383333
+qwen4-35b-a3b,continue,200,200,11,0.0591

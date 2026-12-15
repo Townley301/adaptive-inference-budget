@@ -1,0 +1,3 @@
+model,new_solve,new_resume_dev,new_resume_test,input_tokens,output_tokens,cny_per_million_in,cny_per_million_out,estimate_cny
+qwen4-max,2000,81,525,378037,352667,10,30,14.36038
+qwen4-35b-a3b,2000,115,654,419576,505470,0.4,2.4,1.380958

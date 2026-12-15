@@ -1,0 +1,3 @@
+model,attempt_limit,reused_dev,attempts,successful,failures,statuses
+qwen4-max,3200,400,2607,2606,1,"{""TimeoutError"": 1, ""ok"": 2606}"
+qwen4-35b-a3b,3200,400,2769,2769,0,"{""ok"": 2769}"

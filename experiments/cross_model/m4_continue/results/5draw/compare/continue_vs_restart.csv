@@ -1,0 +1,13 @@
+dataset,scope,limit,n,draws,model,continue_accuracy,restart_accuracy,delta_pp,lo,hi
+mixed,output,256,200,5,qwen4-max,91.0,91.0,0.0,0.0,0.0
+mixed,output,256,200,5,qwen4-35b-a3b,72.3,72.0,0.3,-0.2,1.0
+mixed,input_output,320,200,5,qwen4-max,90.1,90.1,0.0,0.0,0.0
+mixed,input_output,320,200,5,qwen4-35b-a3b,66.8,67.3,-0.5,-2.2,0.8
+mixed,input_output,360,200,5,qwen4-max,91.0,91.0,0.0,0.0,0.0
+mixed,input_output,360,200,5,qwen4-35b-a3b,71.5,71.4,0.1,-0.6,0.9
+mixed,input_output,400,200,5,qwen4-max,91.0,91.0,0.0,0.0,0.0
+mixed,input_output,400,200,5,qwen4-35b-a3b,73.7,73.9,-0.2,-2.2,1.2
+gsm,output,256,100,5,qwen4-max,98.0,98.0,0.0,0.0,0.0
+gsm,output,256,100,5,qwen4-35b-a3b,96.0,96.0,0.0,0.0,0.0
+math,output,256,100,5,qwen4-max,84.0,84.0,0.0,0.0,0.0
+math,output,256,100,5,qwen4-35b-a3b,48.6,48.0,0.6,-0.3846,2.2989

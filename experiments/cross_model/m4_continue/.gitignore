@@ -1,0 +1,8 @@
+# Keep raw completions, provider logs and local scratch files out of Git.
+runs/
+*.sqlite3*
+*_1draw/
+*_5draw/
+*.zip
+records.jsonl
+__pycache__/
