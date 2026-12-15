@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="934" viewBox="0 0 1260 934" role="img" aria-label="Paired differences in accuracy for the 311 MATH integer problems">
+<rect width="1260" height="934" fill="white"/>
+<text x="38" y="40" font-size="15" fill="#227069" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">COMP7608     /     QWEN4      •      MATH-500 INTEGER SUBSET      /      311 QUESTIONS</text>
+<text x="38" y="88" font-size="35" fill="#162d42" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">How much accuracy does the project gain?</text>
+<text x="38" y="123" font-size="19" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">Project minus adapted baseline, in percentage points. Positive values favor the project. Bars show 95% paired intervals.</text>
+<text x="455.4074074074074" y="162" font-size="16" fill="#466073" text-anchor="middle" font-weight="600" font-family="Arial, sans-serif">-5</text>
+<text x="542.4444444444445" y="162" font-size="16" fill="#466073" text-anchor="middle" font-weight="600" font-family="Arial, sans-serif">0</text>
+<text x="629.4814814814815" y="162" font-size="16" fill="#466073" text-anchor="middle" font-weight="600" font-family="Arial, sans-serif">+5</text>
+<text x="716.5185185185185" y="162" font-size="16" fill="#466073" text-anchor="middle" font-weight="600" font-family="Arial, sans-serif">+10</text>
+<text x="803.5555555555557" y="162" font-size="16" fill="#466073" text-anchor="middle" font-weight="600" font-family="Arial, sans-serif">+15</text>
+<text x="890.5925925925926" y="162" font-size="16" fill="#466073" text-anchor="middle" font-weight="600" font-family="Arial, sans-serif">+20</text>
+<text x="40" y="162" font-size="16" fill="#466073" text-anchor="start" font-weight="600" font-family="Arial, sans-serif">Model</text>
+<text x="318" y="162" font-size="16" fill="#466073" text-anchor="middle" font-weight="600" font-family="Arial, sans-serif">Budget</text>
+<text x="1100" y="162" font-size="16" fill="#466073" text-anchor="middle" font-weight="600" font-family="Arial, sans-serif">Difference  [95% CI]</text>
+<rect x="27" y="177" width="1206" height="38" rx="5" fill="#e9f0f4"/>
+<text x="40" y="203" font-size="19" fill="#162d42" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">01    Routing vs. Damani preference ranking</text>
+<text x="1217" y="202" font-size="16" fill="#466073" text-anchor="end" font-weight="400" font-family="Arial, sans-serif">Same five caps and budget recycling</text>
+<path d="M455.4074074074074 219 L455.4074074074074 382" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M542.4444444444445 219 L542.4444444444445 382" stroke="#768DA1" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M629.4814814814815 219 L629.4814814814815 382" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M716.5185185185185 219 L716.5185185185185 382" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M803.5555555555557 219 L803.5555555555557 382" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M890.5925925925926 219 L890.5925925925926 382" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<text x="40" y="263" font-size="18" fill="#116D67" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">Qwen4-Max</text>
+<text x="318" y="238" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">160</text>
+<path d="M689.3194444444445 232 L890.5925925925926 232" stroke="#116D67" stroke-width="3" stroke-linecap="round"/>
+<path d="M689.3194444444445 228 L689.3194444444445 236" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M890.5925925925926 228 L890.5925925925926 236" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="788.7228772180541" cy="232" r="5.8" fill="#116D67" stroke="white" stroke-width="1"/>
+<text x="1043" y="238" font-size="17" fill="#116D67" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+14.15</text>
+<text x="1064" y="238" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[8.44, 20.00]</text>
+<text x="318" y="265" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">256</text>
+<path d="M542.4444444444445 259 L542.4444444444445 259" stroke="#116D67" stroke-width="3" stroke-linecap="round"/>
+<path d="M542.4444444444445 255 L542.4444444444445 263" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M542.4444444444445 255 L542.4444444444445 263" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="542.4444444444445" cy="259" r="5.8" fill="#116D67" stroke="white" stroke-width="1"/>
+<text x="1043" y="265" font-size="17" fill="#116D67" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">0.00</text>
+<text x="1064" y="265" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[0.00, 0.00]</text>
+<text x="318" y="292" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">384</text>
+<path d="M542.4444444444445 286 L542.4444444444445 286" stroke="#116D67" stroke-width="3" stroke-linecap="round"/>
+<path d="M542.4444444444445 282 L542.4444444444445 290" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M542.4444444444445 282 L542.4444444444445 290" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="542.4444444444445" cy="286" r="5.8" fill="#116D67" stroke="white" stroke-width="1"/>
+<text x="1043" y="292" font-size="17" fill="#116D67" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">0.00</text>
+<text x="1064" y="292" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[0.00, 0.00]</text>
+<text x="40" y="346" font-size="18" fill="#395AA2" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">Qwen4-35B-A3B</text>
+<path d="M40 301 L1215 301" stroke="#DCE5EB" stroke-width="1" stroke-linecap="round"/>
+<text x="318" y="321" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">160</text>
+<path d="M496.33210694137847 315 L609.611289746338 315" stroke="#395AA2" stroke-width="3" stroke-linecap="round"/>
+<path d="M496.33210694137847 311 L496.33210694137847 319" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M609.611289746338 311 L609.611289746338 319" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="553.6389186614267" cy="315" r="5.8" fill="#395AA2" stroke="white" stroke-width="1"/>
+<text x="1043" y="321" font-size="17" fill="#395AA2" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+0.64</text>
+<text x="1064" y="321" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[-2.65, 3.86]</text>
+<text x="318" y="348" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">256</text>
+<path d="M526.125 342 L617.3769928869267 342" stroke="#395AA2" stroke-width="3" stroke-linecap="round"/>
+<path d="M526.125 338 L526.125 346" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M617.3769928869267 338 L617.3769928869267 346" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="570.4306299869002" cy="342" r="5.8" fill="#395AA2" stroke="white" stroke-width="1"/>
+<text x="1043" y="348" font-size="17" fill="#395AA2" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+1.61</text>
+<text x="1064" y="348" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[-0.94, 4.30]</text>
+<text x="318" y="375" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">384</text>
+<path d="M542.4444444444445 369 L542.4444444444445 369" stroke="#395AA2" stroke-width="3" stroke-linecap="round"/>
+<path d="M542.4444444444445 365 L542.4444444444445 373" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M542.4444444444445 365 L542.4444444444445 373" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="542.4444444444445" cy="369" r="5.8" fill="#395AA2" stroke="white" stroke-width="1"/>
+<text x="1043" y="375" font-size="17" fill="#395AA2" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">0.00</text>
+<text x="1064" y="375" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[0.00, 0.00]</text>
+<rect x="27" y="397" width="1206" height="38" rx="5" fill="#e9f0f4"/>
+<text x="40" y="423" font-size="19" fill="#162d42" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">02    M2 vs. Zuo–Zhu ELIM</text>
+<text x="1217" y="422" font-size="16" fill="#466073" text-anchor="end" font-weight="400" font-family="Arial, sans-serif">Up to two draws for both methods</text>
+<path d="M455.4074074074074 439 L455.4074074074074 602" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M542.4444444444445 439 L542.4444444444445 602" stroke="#768DA1" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M629.4814814814815 439 L629.4814814814815 602" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M716.5185185185185 439 L716.5185185185185 602" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M803.5555555555557 439 L803.5555555555557 602" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M890.5925925925926 439 L890.5925925925926 602" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<text x="40" y="483" font-size="18" fill="#116D67" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">Qwen4-Max</text>
+<text x="318" y="458" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">160</text>
+<path d="M525.652733118971 452 L662.1203703703704 452" stroke="#116D67" stroke-width="3" stroke-linecap="round"/>
+<path d="M525.652733118971 448 L525.652733118971 456" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M662.1203703703704 448 L662.1203703703704 456" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="592.8195784208647" cy="452" r="5.8" fill="#116D67" stroke="white" stroke-width="1"/>
+<text x="1043" y="458" font-size="17" fill="#116D67" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+2.89</text>
+<text x="1064" y="458" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[-0.96, 6.88]</text>
+<text x="318" y="485" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">256</text>
+<path d="M558.7638888888889 479 L657.7252882021094 479" stroke="#116D67" stroke-width="3" stroke-linecap="round"/>
+<path d="M558.7638888888889 475 L558.7638888888889 483" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M657.7252882021094 475 L657.7252882021094 483" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="604.0140526378468" cy="479" r="5.8" fill="#116D67" stroke="white" stroke-width="1"/>
+<text x="1043" y="485" font-size="17" fill="#116D67" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+3.54</text>
+<text x="1064" y="485" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[0.94, 6.62]</text>
+<text x="318" y="512" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">384</text>
+<path d="M542.4444444444445 506 L542.4444444444445 506" stroke="#116D67" stroke-width="3" stroke-linecap="round"/>
+<path d="M542.4444444444445 502 L542.4444444444445 510" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M542.4444444444445 502 L542.4444444444445 510" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="542.4444444444445" cy="506" r="5.8" fill="#116D67" stroke="white" stroke-width="1"/>
+<text x="1043" y="512" font-size="17" fill="#116D67" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">0.00</text>
+<text x="1064" y="512" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[0.00, 0.00]</text>
+<text x="40" y="566" font-size="18" fill="#395AA2" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">Qwen4-35B-A3B</text>
+<path d="M40 521 L1215 521" stroke="#DCE5EB" stroke-width="1" stroke-linecap="round"/>
+<text x="318" y="541" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">160</text>
+<path d="M615.2085268548291 535 L761.4780475840078 535" stroke="#395AA2" stroke-width="3" stroke-linecap="round"/>
+<path d="M615.2085268548291 531 L615.2085268548291 539" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M761.4780475840078 531 L761.4780475840078 539" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="687.9726092652138" cy="535" r="5.8" fill="#395AA2" stroke="white" stroke-width="1"/>
+<text x="1043" y="541" font-size="17" fill="#395AA2" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+8.36</text>
+<text x="1064" y="541" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[4.18, 12.58]</text>
+<text x="318" y="568" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">256</text>
+<path d="M694.7592592592594 562 L803.5555555555557 562" stroke="#395AA2" stroke-width="3" stroke-linecap="round"/>
+<path d="M694.7592592592594 558 L694.7592592592594 566" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M803.5555555555557 558 L803.5555555555557 566" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="743.9449803501251" cy="562" r="5.8" fill="#395AA2" stroke="white" stroke-width="1"/>
+<text x="1043" y="568" font-size="17" fill="#395AA2" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+11.58</text>
+<text x="1064" y="568" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[8.75, 15.00]</text>
+<text x="318" y="595" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">384</text>
+<path d="M542.4444444444445 589 L580.4242424242425 589" stroke="#395AA2" stroke-width="3" stroke-linecap="round"/>
+<path d="M542.4444444444445 585 L542.4444444444445 593" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M580.4242424242425 585 L580.4242424242425 593" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="559.2361557699178" cy="589" r="5.8" fill="#395AA2" stroke="white" stroke-width="1"/>
+<text x="1043" y="595" font-size="17" fill="#395AA2" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+0.96</text>
+<text x="1064" y="595" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[0.00, 2.18]</text>
+<rect x="27" y="617" width="1206" height="38" rx="5" fill="#e9f0f4"/>
+<text x="40" y="643" font-size="19" fill="#162d42" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">03    M2 vs. Zuo–Zhu ELIM with one extra draw</text>
+<text x="1217" y="642" font-size="16" fill="#466073" text-anchor="end" font-weight="400" font-family="Arial, sans-serif">Up to three draws for ELIM when affordable</text>
+<path d="M455.4074074074074 659 L455.4074074074074 822" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M542.4444444444445 659 L542.4444444444445 822" stroke="#768DA1" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M629.4814814814815 659 L629.4814814814815 822" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M716.5185185185185 659 L716.5185185185185 822" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M803.5555555555557 659 L803.5555555555557 822" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<path d="M890.5925925925926 659 L890.5925925925926 822" stroke="#E2E8EF" stroke-width="1" stroke-linecap="round"/>
+<text x="40" y="703" font-size="18" fill="#116D67" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">Qwen4-Max</text>
+<text x="318" y="678" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">160</text>
+<path d="M525.652733118971 672 L662.1203703703704 672" stroke="#116D67" stroke-width="3" stroke-linecap="round"/>
+<path d="M525.652733118971 668 L525.652733118971 676" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M662.1203703703704 668 L662.1203703703704 676" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="592.8195784208647" cy="672" r="5.8" fill="#116D67" stroke="white" stroke-width="1"/>
+<text x="1043" y="678" font-size="17" fill="#116D67" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+2.89</text>
+<text x="1064" y="678" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[-0.96, 6.88]</text>
+<text x="318" y="705" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">256</text>
+<path d="M558.7638888888889 699 L657.7252882021094 699" stroke="#116D67" stroke-width="3" stroke-linecap="round"/>
+<path d="M558.7638888888889 695 L558.7638888888889 703" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M657.7252882021094 695 L657.7252882021094 703" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="604.0140526378468" cy="699" r="5.8" fill="#116D67" stroke="white" stroke-width="1"/>
+<text x="1043" y="705" font-size="17" fill="#116D67" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+3.54</text>
+<text x="1064" y="705" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[0.94, 6.62]</text>
+<text x="318" y="732" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">384</text>
+<path d="M473.2759381898455 726 L537.0046296296297 726" stroke="#116D67" stroke-width="3" stroke-linecap="round"/>
+<path d="M473.2759381898455 722 L473.2759381898455 730" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M537.0046296296297 722 L537.0046296296297 730" stroke="#116D67" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="508.8610217934977" cy="726" r="5.8" fill="#116D67" stroke="white" stroke-width="1"/>
+<text x="1043" y="732" font-size="17" fill="#116D67" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">-1.93</text>
+<text x="1064" y="732" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[-3.97, -0.31]</text>
+<text x="40" y="786" font-size="18" fill="#395AA2" text-anchor="start" font-weight="700" font-family="Arial, sans-serif">Qwen4-35B-A3B</text>
+<path d="M40 741 L1215 741" stroke="#DCE5EB" stroke-width="1" stroke-linecap="round"/>
+<text x="318" y="761" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">160</text>
+<path d="M615.2085268548291 755 L761.4780475840078 755" stroke="#395AA2" stroke-width="3" stroke-linecap="round"/>
+<path d="M615.2085268548291 751 L615.2085268548291 759" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M761.4780475840078 751 L761.4780475840078 759" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="687.9726092652138" cy="755" r="5.8" fill="#395AA2" stroke="white" stroke-width="1"/>
+<text x="1043" y="761" font-size="17" fill="#395AA2" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+8.36</text>
+<text x="1064" y="761" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[4.18, 12.58]</text>
+<text x="318" y="788" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">256</text>
+<path d="M694.7592592592594 782 L803.5555555555557 782" stroke="#395AA2" stroke-width="3" stroke-linecap="round"/>
+<path d="M694.7592592592594 778 L694.7592592592594 786" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M803.5555555555557 778 L803.5555555555557 786" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="743.9449803501251" cy="782" r="5.8" fill="#395AA2" stroke="white" stroke-width="1"/>
+<text x="1043" y="788" font-size="17" fill="#395AA2" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">+11.58</text>
+<text x="1064" y="788" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[8.75, 15.00]</text>
+<text x="318" y="815" font-size="17" fill="#466073" text-anchor="middle" font-weight="500" font-family="Arial, sans-serif">384</text>
+<path d="M508.8610217934977 809 L566.2088231576286 809" stroke="#395AA2" stroke-width="3" stroke-linecap="round"/>
+<path d="M508.8610217934977 805 L508.8610217934977 813" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M566.2088231576286 805 L566.2088231576286 813" stroke="#395AA2" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="536.8472073359533" cy="809" r="5.8" fill="#395AA2" stroke="white" stroke-width="1"/>
+<text x="1043" y="815" font-size="17" fill="#395AA2" text-anchor="end" font-weight="700" font-family="Arial, sans-serif">-0.32</text>
+<text x="1064" y="815" font-size="17" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">[-1.93, 1.37]</text>
+<path d="M38 842 L1220 842" stroke="#C4D2DB" stroke-width="1" stroke-linecap="round"/>
+<text x="38" y="872" font-size="16" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">Budgets are batch output caps per question. Actual inputs, outputs and calls differ. The papers are adapted to cached Qwen answers.</text>
+<text x="38" y="900" font-size="16" fill="#466073" text-anchor="start" font-weight="400" font-family="Arial, sans-serif">Intervals resample 16 paired batches 2,000 times. They exclude generation variability and are unadjusted for multiple comparisons.</text>
+</svg>

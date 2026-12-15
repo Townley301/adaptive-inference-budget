@@ -1,0 +1,789 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Qwen4 推理预算分配对照 · COMP7608</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f5;color:#173146;font:16px/1.85 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:1190px;margin:24px auto 65px;background:white;padding:36px clamp(16px,4vw,56px) 55px;border-top:6px solid #086e66}header{display:flex;justify-content:space-between;flex-wrap:wrap;font:bold 13px/1.8 Arial;color:#076d63;letter-spacing:1px}nav{display:flex;flex-wrap:wrap;gap:4px 20px;padding:14px 0;border-bottom:1px solid #d7e3ea}a{color:#076c67;text-underline-offset:4px}nav a{font-size:14px;text-decoration:none}a:hover{text-decoration:underline}h1{font-size:clamp(26px,3.5vw,39px);line-height:1.4;letter-spacing:-.025em;margin:32px 0 12px}h2{font-size:23px;line-height:1.5;border-top:1px solid #d7e3ea;padding-top:27px;margin-top:36px}h3{margin:0 0 10px}strong{color:#00685f}p{max-width:960px;margin:14px 0}li{margin-bottom:8px}ul{padding-left:22px}.wrap{width:100%;overflow-x:auto;margin:17px 0 21px}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;white-space:nowrap}th,td{padding:10px 12px;text-align:right!important;border-bottom:1px solid #e4ebef}th:first-child,td:first-child{text-align:left!important}th{background:#19384c;color:white;font-weight:550}tr:nth-child(even){background:#f4f8fa}tr:hover{background:#ecf7f4}main>.wrap:first-of-type table{white-space:normal}main>.wrap:first-of-type td{text-align:left!important;min-width:180px}svg{width:100%;height:auto;display:block}#explore{background:#f4f8fa;padding:22px 22px 2px;border-radius:8px;margin-top:26px}.controls{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}select{font:inherit;font-size:15px;color:#16394f;background:#fff;border:1px solid #bbced7;border-radius:5px;padding:6px 10px;margin-left:5px}label,.legend{font-size:14px;color:#486272}#live tr{background:white}#live td:nth-child(3){min-width:130px;font-weight:650}#live tr:hover{background:#f0f7f9}#live tr td:first-child{font-weight:550}.good{color:#02685c}.cost{color:#9f481f}footer{font-size:13px;color:#466073;padding-top:15px;border-top:1px solid #d7e3ea}
+@media(max-width:700px){main{margin:0 auto;font-size:15px}th,td{padding:8px}#explore{padding:14px 10px 1px}h2{font-size:20px}main>.wrap:first-of-type td{min-width:135px}.wrap td:first-child{position:sticky;left:0;background:white}.wrap{border-right:1px solid #e5ebed}header{font-size:11px}}
+@media print{main{max-width:none;margin:0;padding:0}nav,#explore{display:none}body{background:white;font-size:11pt}.wrap,svg{break-inside:avoid}th,td{font-size:9pt;padding:5px}th{color:#142b3d}h2,h3{break-after:avoid}}
+</style></head><body><main>
+<header><span>COMP7608　/　ADAPTIVE INFERENCE BUDGET</span><span>QWEN4　·　2026.12.15</span></header>
+<nav><a href="#s0">实验口径</a><a href="#s1">策略比较</a><a href="#explore">交互表</a><a href="#s2">重试成本</a><a href="#s3">同上限采样</a><a href="#s4">模型路由</a><a href="#s5">局限</a></nav>
+<h1>两款 Qwen4 上，怎样分配推理预算更有效？</h1>
+<p><strong>最明确的收益出现在重试顺序上。</strong> 在 MATH 整数子集、平均每题 256 个输出 token 的设置下，项目 M2 比两轮 ELIM 适配版多答对 11 题（Max）和 36 题（35B）。即使让双方用相同的评分器和停止规则，只把下一轮的选题顺序换成 M2 排序，仍多答对 11 和 36 题。</p>
+<p>路由的结果更依赖预算。限制在相同的五档输出上限并允许回收预算后，Max 在 160 档领先论文偏好排序 44 题，256 和 384 档则打平。允许 ELIM 多尝试一轮后，384 档 Max 的结果反转。<strong>本轮证据支持有条件的优势，不能据此断言项目整体胜过两篇论文。</strong></p>
+<h2 id="s0">01　怎样读这组对照</h2>
+<p>本次只用 Qwen4-Max 和 Qwen4-35B-A3B，以下简写为 Max 和 35B。三个实验回答不同问题，预算单位也不同。</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>问题</th>
+<th>保持相同的条件</th>
+<th>比较对象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一批题的输出上限固定，怎样分配？</td>
+<td>总生成上限、题目、批次、可用的回答记录</td>
+<td>项目 Routing 对偏好路由，M2 对 ELIM</td>
+</tr>
+<tr>
+<td>每题最多有两份同上限回答，第二次机会给谁？</td>
+<td>单次上限、全批调用上限、最终答案评分器</td>
+<td>同上限 M2、Ada-BoK、ELIM</td>
+</tr>
+<tr>
+<td>只能把部分题交给 Max，哪些题更值得？</td>
+<td>Max 调用数、每题调用一次、单次 480 上限</td>
+<td>项目近邻排序、论文偏好排序、随机分配</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://arxiv.org/html/2410.04707v1">Damani 等，Learning How Hard to Think</a> 的第 3.2–3.3 节和第 4 节分别讨论边际收益分配、Ada-BoK 与强弱解码路由。这里用开发集题干特征代替模型内部表征和微调。原文数学任务用多次生成与验证器，故另报任一候选答对的覆盖率。</p>
+<p><a href="https://proceedings.iclr.cc/paper_files/paper/2026/file/d8d2c5f79c53a2a685dbdf93f78c5695-Paper-Conference.pdf#page=5">Zuo 与 Zhu，Strategic Scaling of Test-Time Compute</a> 的算法 1 每轮为活跃题生成候选，达到置信阈值的题退出。第 3.3 节讨论投票和 token 控制。原论文采用多种评分器，主实验平均每题有 4、8、16 或 32 次生成。本次每个上限只有两轮历史采样，评分器是开发集近邻估分。所有结果都属于<strong>论文方法的受限适配</strong>，没有使用测试答案选择候选或决定预算。</p>
+<h2 id="s1">02　固定批次生成上限</h2>
+<p>GSM8K 有 200 道测试题，MATH-500 只取 311 道整数答案题。每题平均预算 B 在批内共享。下表为测试准确率。偏好路由和项目 Routing 使用完全相同的五档上限与余额回收规则。ELIM 两轮与 M2 最多均为一次短答加一次长答。ELIM 三轮允许再追加一份不同的长答。</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>题库</th>
+<th style="text-align:right">模型</th>
+<th style="text-align:right">预算</th>
+<th style="text-align:right">均分</th>
+<th style="text-align:right">短题优先</th>
+<th style="text-align:right">Routing</th>
+<th style="text-align:right">偏好路由</th>
+<th style="text-align:right">M2</th>
+<th style="text-align:right">M2+</th>
+<th style="text-align:right">ELIM 两轮</th>
+<th style="text-align:right">ELIM 三轮</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MATH</td>
+<td style="text-align:right">Max</td>
+<td style="text-align:right">160</td>
+<td style="text-align:right">60.13%</td>
+<td style="text-align:right">81.35%</td>
+<td style="text-align:right">84.24%</td>
+<td style="text-align:right">70.10%</td>
+<td style="text-align:right">60.77%</td>
+<td style="text-align:right">67.85%</td>
+<td style="text-align:right">57.88%</td>
+<td style="text-align:right">57.88%</td>
+</tr>
+<tr>
+<td>MATH</td>
+<td style="text-align:right">Max</td>
+<td style="text-align:right">256</td>
+<td style="text-align:right">77.81%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">91.00%</td>
+<td style="text-align:right">92.28%</td>
+<td style="text-align:right">87.46%</td>
+<td style="text-align:right">87.46%</td>
+</tr>
+<tr>
+<td>MATH</td>
+<td style="text-align:right">Max</td>
+<td style="text-align:right">384</td>
+<td style="text-align:right">88.75%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">94.53%</td>
+</tr>
+<tr>
+<td>MATH</td>
+<td style="text-align:right">35B</td>
+<td style="text-align:right">160</td>
+<td style="text-align:right">36.01%</td>
+<td style="text-align:right">46.95%</td>
+<td style="text-align:right">48.55%</td>
+<td style="text-align:right">47.91%</td>
+<td style="text-align:right">41.80%</td>
+<td style="text-align:right">46.30%</td>
+<td style="text-align:right">33.44%</td>
+<td style="text-align:right">33.44%</td>
+</tr>
+<tr>
+<td>MATH</td>
+<td style="text-align:right">35B</td>
+<td style="text-align:right">256</td>
+<td style="text-align:right">51.45%</td>
+<td style="text-align:right">70.74%</td>
+<td style="text-align:right">69.13%</td>
+<td style="text-align:right">67.52%</td>
+<td style="text-align:right">63.34%</td>
+<td style="text-align:right">64.31%</td>
+<td style="text-align:right">51.77%</td>
+<td style="text-align:right">51.77%</td>
+</tr>
+<tr>
+<td>MATH</td>
+<td style="text-align:right">35B</td>
+<td style="text-align:right">384</td>
+<td style="text-align:right">66.56%</td>
+<td style="text-align:right">72.99%</td>
+<td style="text-align:right">72.99%</td>
+<td style="text-align:right">72.99%</td>
+<td style="text-align:right">72.99%</td>
+<td style="text-align:right">72.99%</td>
+<td style="text-align:right">72.03%</td>
+<td style="text-align:right">73.31%</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align:right">Max</td>
+<td style="text-align:right">160</td>
+<td style="text-align:right">92.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align:right">Max</td>
+<td style="text-align:right">256</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align:right">Max</td>
+<td style="text-align:right">384</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align:right">35B</td>
+<td style="text-align:right">160</td>
+<td style="text-align:right">88.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.00%</td>
+<td style="text-align:right">96.00%</td>
+<td style="text-align:right">87.00%</td>
+<td style="text-align:right">87.00%</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align:right">35B</td>
+<td style="text-align:right">256</td>
+<td style="text-align:right">93.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align:right">35B</td>
+<td style="text-align:right">384</td>
+<td style="text-align:right">95.00%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>先分清调度和排序的作用。</strong> 在 MATH 的 256 档，直接给偏好排序固定长答名额，Max 和 35B 的准确率分别只有 61.41% 和 42.77%。把提前结束节省的额度还给后续题目，并允许五档上限后，同一个排序器达到 92.60% 和 67.52%。此时项目 Routing 分别领先 0 和 1.61 个百分点，区间为 [0, 0] 和 [−0.94, 4.30]。Max 在这两种路由下的 311 题都分到了 480 的上限，排序无从影响最后的答案。35B 的简单短题优先也值得保留，在这一档达到 70.74%。</p>
+<p><strong>预算更紧时，排序可能很重要。</strong> MATH 的 160 档，Max 的项目 Routing 比同调度的偏好排序多答对 44 题，差值 +14.15 个百分点，95% 区间 [8.44, 20.00]。35B 只多答对 2 题，差值 +0.64，区间 [−2.65, 3.86]。GSM8K 两模型三档的两种路由全部打平。</p>
+<p><svg aria-label="Paired differences in accuracy for the 311 MATH integer problems" height="934" role="img" viewBox="0 0 1260 934" width="1260" xmlns="http://www.w3.org/2000/svg">
+<rect fill="white" height="934" width="1260"></rect>
+<text fill="#227069" font-family="Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" x="38" y="40">COMP7608     /     QWEN4      •      MATH-500 INTEGER SUBSET      /      311 QUESTIONS</text>
+<text fill="#162d42" font-family="Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start" x="38" y="88">How much accuracy does the project gain?</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="start" x="38" y="123">Project minus adapted baseline, in percentage points. Positive values favor the project. Bars show 95% paired intervals.</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="600" text-anchor="middle" x="455.4074074074074" y="162">-5</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="600" text-anchor="middle" x="542.4444444444445" y="162">0</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="600" text-anchor="middle" x="629.4814814814815" y="162">+5</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="600" text-anchor="middle" x="716.5185185185185" y="162">+10</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="600" text-anchor="middle" x="803.5555555555557" y="162">+15</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="600" text-anchor="middle" x="890.5925925925926" y="162">+20</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="600" text-anchor="start" x="40" y="162">Model</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="600" text-anchor="middle" x="318" y="162">Budget</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="600" text-anchor="middle" x="1100" y="162">Difference  [95% CI]</text>
+<rect fill="#e9f0f4" height="38" rx="5" width="1206" x="27" y="177"></rect>
+<text fill="#162d42" font-family="Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="40" y="203">01    Routing vs. Damani preference ranking</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="400" text-anchor="end" x="1217" y="202">Same five caps and budget recycling</text>
+<path d="M455.4074074074074 219 L455.4074074074074 382" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M542.4444444444445 219 L542.4444444444445 382" stroke="#768DA1" stroke-linecap="round" stroke-width="1.7"></path>
+<path d="M629.4814814814815 219 L629.4814814814815 382" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M716.5185185185185 219 L716.5185185185185 382" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M803.5555555555557 219 L803.5555555555557 382" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M890.5925925925926 219 L890.5925925925926 382" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="40" y="263">Qwen4-Max</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="238">160</text>
+<path d="M689.3194444444445 232 L890.5925925925926 232" stroke="#116D67" stroke-linecap="round" stroke-width="3"></path>
+<path d="M689.3194444444445 228 L689.3194444444445 236" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M890.5925925925926 228 L890.5925925925926 236" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="788.7228772180541" cy="232" fill="#116D67" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="238">+14.15</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="238">[8.44, 20.00]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="265">256</text>
+<path d="M542.4444444444445 259 L542.4444444444445 259" stroke="#116D67" stroke-linecap="round" stroke-width="3"></path>
+<path d="M542.4444444444445 255 L542.4444444444445 263" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M542.4444444444445 255 L542.4444444444445 263" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="542.4444444444445" cy="259" fill="#116D67" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="265">0.00</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="265">[0.00, 0.00]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="292">384</text>
+<path d="M542.4444444444445 286 L542.4444444444445 286" stroke="#116D67" stroke-linecap="round" stroke-width="3"></path>
+<path d="M542.4444444444445 282 L542.4444444444445 290" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M542.4444444444445 282 L542.4444444444445 290" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="542.4444444444445" cy="286" fill="#116D67" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="292">0.00</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="292">[0.00, 0.00]</text>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="40" y="346">Qwen4-35B-A3B</text>
+<path d="M40 301 L1215 301" stroke="#DCE5EB" stroke-linecap="round" stroke-width="1"></path>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="321">160</text>
+<path d="M496.33210694137847 315 L609.611289746338 315" stroke="#395AA2" stroke-linecap="round" stroke-width="3"></path>
+<path d="M496.33210694137847 311 L496.33210694137847 319" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M609.611289746338 311 L609.611289746338 319" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="553.6389186614267" cy="315" fill="#395AA2" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="321">+0.64</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="321">[-2.65, 3.86]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="348">256</text>
+<path d="M526.125 342 L617.3769928869267 342" stroke="#395AA2" stroke-linecap="round" stroke-width="3"></path>
+<path d="M526.125 338 L526.125 346" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M617.3769928869267 338 L617.3769928869267 346" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="570.4306299869002" cy="342" fill="#395AA2" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="348">+1.61</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="348">[-0.94, 4.30]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="375">384</text>
+<path d="M542.4444444444445 369 L542.4444444444445 369" stroke="#395AA2" stroke-linecap="round" stroke-width="3"></path>
+<path d="M542.4444444444445 365 L542.4444444444445 373" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M542.4444444444445 365 L542.4444444444445 373" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="542.4444444444445" cy="369" fill="#395AA2" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="375">0.00</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="375">[0.00, 0.00]</text>
+<rect fill="#e9f0f4" height="38" rx="5" width="1206" x="27" y="397"></rect>
+<text fill="#162d42" font-family="Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="40" y="423">02    M2 vs. Zuo–Zhu ELIM</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="400" text-anchor="end" x="1217" y="422">Up to two draws for both methods</text>
+<path d="M455.4074074074074 439 L455.4074074074074 602" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M542.4444444444445 439 L542.4444444444445 602" stroke="#768DA1" stroke-linecap="round" stroke-width="1.7"></path>
+<path d="M629.4814814814815 439 L629.4814814814815 602" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M716.5185185185185 439 L716.5185185185185 602" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M803.5555555555557 439 L803.5555555555557 602" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M890.5925925925926 439 L890.5925925925926 602" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="40" y="483">Qwen4-Max</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="458">160</text>
+<path d="M525.652733118971 452 L662.1203703703704 452" stroke="#116D67" stroke-linecap="round" stroke-width="3"></path>
+<path d="M525.652733118971 448 L525.652733118971 456" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M662.1203703703704 448 L662.1203703703704 456" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="592.8195784208647" cy="452" fill="#116D67" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="458">+2.89</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="458">[-0.96, 6.88]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="485">256</text>
+<path d="M558.7638888888889 479 L657.7252882021094 479" stroke="#116D67" stroke-linecap="round" stroke-width="3"></path>
+<path d="M558.7638888888889 475 L558.7638888888889 483" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M657.7252882021094 475 L657.7252882021094 483" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="604.0140526378468" cy="479" fill="#116D67" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="485">+3.54</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="485">[0.94, 6.62]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="512">384</text>
+<path d="M542.4444444444445 506 L542.4444444444445 506" stroke="#116D67" stroke-linecap="round" stroke-width="3"></path>
+<path d="M542.4444444444445 502 L542.4444444444445 510" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M542.4444444444445 502 L542.4444444444445 510" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="542.4444444444445" cy="506" fill="#116D67" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="512">0.00</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="512">[0.00, 0.00]</text>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="40" y="566">Qwen4-35B-A3B</text>
+<path d="M40 521 L1215 521" stroke="#DCE5EB" stroke-linecap="round" stroke-width="1"></path>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="541">160</text>
+<path d="M615.2085268548291 535 L761.4780475840078 535" stroke="#395AA2" stroke-linecap="round" stroke-width="3"></path>
+<path d="M615.2085268548291 531 L615.2085268548291 539" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M761.4780475840078 531 L761.4780475840078 539" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="687.9726092652138" cy="535" fill="#395AA2" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="541">+8.36</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="541">[4.18, 12.58]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="568">256</text>
+<path d="M694.7592592592594 562 L803.5555555555557 562" stroke="#395AA2" stroke-linecap="round" stroke-width="3"></path>
+<path d="M694.7592592592594 558 L694.7592592592594 566" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M803.5555555555557 558 L803.5555555555557 566" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="743.9449803501251" cy="562" fill="#395AA2" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="568">+11.58</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="568">[8.75, 15.00]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="595">384</text>
+<path d="M542.4444444444445 589 L580.4242424242425 589" stroke="#395AA2" stroke-linecap="round" stroke-width="3"></path>
+<path d="M542.4444444444445 585 L542.4444444444445 593" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M580.4242424242425 585 L580.4242424242425 593" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="559.2361557699178" cy="589" fill="#395AA2" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="595">+0.96</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="595">[0.00, 2.18]</text>
+<rect fill="#e9f0f4" height="38" rx="5" width="1206" x="27" y="617"></rect>
+<text fill="#162d42" font-family="Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="40" y="643">03    M2 vs. Zuo–Zhu ELIM with one extra draw</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="400" text-anchor="end" x="1217" y="642">Up to three draws for ELIM when affordable</text>
+<path d="M455.4074074074074 659 L455.4074074074074 822" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M542.4444444444445 659 L542.4444444444445 822" stroke="#768DA1" stroke-linecap="round" stroke-width="1.7"></path>
+<path d="M629.4814814814815 659 L629.4814814814815 822" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M716.5185185185185 659 L716.5185185185185 822" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M803.5555555555557 659 L803.5555555555557 822" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<path d="M890.5925925925926 659 L890.5925925925926 822" stroke="#E2E8EF" stroke-linecap="round" stroke-width="1"></path>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="40" y="703">Qwen4-Max</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="678">160</text>
+<path d="M525.652733118971 672 L662.1203703703704 672" stroke="#116D67" stroke-linecap="round" stroke-width="3"></path>
+<path d="M525.652733118971 668 L525.652733118971 676" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M662.1203703703704 668 L662.1203703703704 676" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="592.8195784208647" cy="672" fill="#116D67" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="678">+2.89</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="678">[-0.96, 6.88]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="705">256</text>
+<path d="M558.7638888888889 699 L657.7252882021094 699" stroke="#116D67" stroke-linecap="round" stroke-width="3"></path>
+<path d="M558.7638888888889 695 L558.7638888888889 703" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M657.7252882021094 695 L657.7252882021094 703" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="604.0140526378468" cy="699" fill="#116D67" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="705">+3.54</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="705">[0.94, 6.62]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="732">384</text>
+<path d="M473.2759381898455 726 L537.0046296296297 726" stroke="#116D67" stroke-linecap="round" stroke-width="3"></path>
+<path d="M473.2759381898455 722 L473.2759381898455 730" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M537.0046296296297 722 L537.0046296296297 730" stroke="#116D67" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="508.8610217934977" cy="726" fill="#116D67" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#116D67" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="732">-1.93</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="732">[-3.97, -0.31]</text>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="40" y="786">Qwen4-35B-A3B</text>
+<path d="M40 741 L1215 741" stroke="#DCE5EB" stroke-linecap="round" stroke-width="1"></path>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="761">160</text>
+<path d="M615.2085268548291 755 L761.4780475840078 755" stroke="#395AA2" stroke-linecap="round" stroke-width="3"></path>
+<path d="M615.2085268548291 751 L615.2085268548291 759" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M761.4780475840078 751 L761.4780475840078 759" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="687.9726092652138" cy="755" fill="#395AA2" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="761">+8.36</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="761">[4.18, 12.58]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="788">256</text>
+<path d="M694.7592592592594 782 L803.5555555555557 782" stroke="#395AA2" stroke-linecap="round" stroke-width="3"></path>
+<path d="M694.7592592592594 778 L694.7592592592594 786" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M803.5555555555557 778 L803.5555555555557 786" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="743.9449803501251" cy="782" fill="#395AA2" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="788">+11.58</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="788">[8.75, 15.00]</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="500" text-anchor="middle" x="318" y="815">384</text>
+<path d="M508.8610217934977 809 L566.2088231576286 809" stroke="#395AA2" stroke-linecap="round" stroke-width="3"></path>
+<path d="M508.8610217934977 805 L508.8610217934977 813" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<path d="M566.2088231576286 805 L566.2088231576286 813" stroke="#395AA2" stroke-linecap="round" stroke-width="1.6"></path>
+<circle cx="536.8472073359533" cy="809" fill="#395AA2" r="5.8" stroke="white" stroke-width="1"></circle>
+<text fill="#395AA2" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="end" x="1043" y="815">-0.32</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1064" y="815">[-1.93, 1.37]</text>
+<path d="M38 842 L1220 842" stroke="#C4D2DB" stroke-linecap="round" stroke-width="1"></path>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="38" y="872">Budgets are batch output caps per question. Actual inputs, outputs and calls differ. The papers are adapted to cached Qwen answers.</text>
+<text fill="#466073" font-family="Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="38" y="900">Intervals resample 16 paired batches 2,000 times. They exclude generation variability and are unadjusted for multiple comparisons.</text>
+</svg></p>
+<section id="explore">
+<h3>查看任意预算下的用量</h3>
+<div class="controls"><label>题库 <select id="ds"><option value="math">MATH</option><option value="gsm">GSM8K</option></select></label>
+<label>模型 <select id="model"><option value="qwen4-max">Qwen4-Max</option><option value="qwen4-35b-a3b">Qwen4-35B-A3B</option></select></label>
+<label>预算 <select id="budget"><option>160</option><option selected>256</option><option>384</option></select></label></div>
+<p class="legend">色条表示答对题目所占比例，增益以同档均分为基准，单位为百分点。表格按准确率排序，同分时输出更少的排在前面。</p>
+<div class="wrap"><table><thead><tr><th>方法</th><th>正确题数</th><th>准确率</th><th>增益</th><th>调用</th><th>输入</th><th>输出</th></tr></thead><tbody id="live"></tbody></table></div>
+</section>
+<h2 id="s2">03　重试的增益和资源代价</h2>
+<p>下表只看 MATH 的 256 档。每个策略都受 79,616 个输出 token 的总上限约束，同时每一批也单独受限。输入另计，表中报告每个策略独立运行所需的总量。</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align:right">策略</th>
+<th style="text-align:right">正确题数</th>
+<th style="text-align:right">准确率</th>
+<th style="text-align:right">调用数</th>
+<th style="text-align:right">输入</th>
+<th style="text-align:right">输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Max</td>
+<td style="text-align:right">均分</td>
+<td style="text-align:right">242</td>
+<td style="text-align:right">77.81%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">45,831</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">项目 · 短题优先</td>
+<td style="text-align:right">288</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">55,393</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">项目 · Routing</td>
+<td style="text-align:right">288</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">55,393</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">Damani · 固定名额</td>
+<td style="text-align:right">191</td>
+<td style="text-align:right">61.41%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">45,025</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">Damani · 同调度</td>
+<td style="text-align:right">288</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">55,393</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">项目 · M2</td>
+<td style="text-align:right">283</td>
+<td style="text-align:right">91.00%</td>
+<td style="text-align:right">538</td>
+<td style="text-align:right">64,529</td>
+<td style="text-align:right">73,167</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">项目 · M2+</td>
+<td style="text-align:right">287</td>
+<td style="text-align:right">92.28%</td>
+<td style="text-align:right">509</td>
+<td style="text-align:right">62,544</td>
+<td style="text-align:right">71,916</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">Zuo–Zhu · ELIM 两轮</td>
+<td style="text-align:right">272</td>
+<td style="text-align:right">87.46%</td>
+<td style="text-align:right">495</td>
+<td style="text-align:right">61,075</td>
+<td style="text-align:right">70,402</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">ELIM 改用 M2 排序</td>
+<td style="text-align:right">283</td>
+<td style="text-align:right">91.00%</td>
+<td style="text-align:right">503</td>
+<td style="text-align:right">61,178</td>
+<td style="text-align:right">70,491</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">均分</td>
+<td style="text-align:right">160</td>
+<td style="text-align:right">51.45%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">58,361</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">项目 · 短题优先</td>
+<td style="text-align:right">220</td>
+<td style="text-align:right">70.74%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">77,702</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">项目 · Routing</td>
+<td style="text-align:right">215</td>
+<td style="text-align:right">69.13%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">77,673</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">Damani · 固定名额</td>
+<td style="text-align:right">133</td>
+<td style="text-align:right">42.77%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">43,268</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">Damani · 同调度</td>
+<td style="text-align:right">210</td>
+<td style="text-align:right">67.52%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">36,928</td>
+<td style="text-align:right">77,522</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">项目 · M2</td>
+<td style="text-align:right">197</td>
+<td style="text-align:right">63.34%</td>
+<td style="text-align:right">481</td>
+<td style="text-align:right">54,466</td>
+<td style="text-align:right">75,333</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">项目 · M2+</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">64.31%</td>
+<td style="text-align:right">493</td>
+<td style="text-align:right">56,191</td>
+<td style="text-align:right">78,249</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">Zuo–Zhu · ELIM 两轮</td>
+<td style="text-align:right">161</td>
+<td style="text-align:right">51.77%</td>
+<td style="text-align:right">463</td>
+<td style="text-align:right">56,524</td>
+<td style="text-align:right">74,526</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">ELIM 改用 M2 排序</td>
+<td style="text-align:right">197</td>
+<td style="text-align:right">63.34%</td>
+<td style="text-align:right">481</td>
+<td style="text-align:right">54,466</td>
+<td style="text-align:right">75,333</td>
+</tr>
+</tbody>
+</table></div>
+<p>项目 M2 减两轮 ELIM 的准确率差为 Max <strong>+3.54</strong> 个百分点 [0.94, 6.62]，35B <strong>+11.58</strong> [8.75, 15.00]。M2 分别多用 43 和 18 次调用，多生成 2,765 和 807 个 token。为单独检查选题顺序，保留 ELIM 的估分、淘汰和更新规则，只用 M2 的分数给活跃题排序。该对照的正确题数与 M2 一致，Max 相对 ELIM 只多生成 89 个 token，35B 多生成 807 个。</p>
+<p><strong>给 ELIM 更多轮次后，结论会变。</strong> MATH 384 档 Max 的三轮 ELIM 答对 294 题，M2 答对 288 题。ELIM 多答对 6 题，领先 1.93 个百分点 [0.31, 3.97]，同时多生成 18,143 个 token。35B 的三轮 ELIM 只多答对 1 题，区间包含零。GSM8K 256 档两轮 ELIM 和 M2 在 Max 上都是 97.50%，35B 上都是 96.50%。</p>
+<p>阈值由 0.97 改到 0.98、0.99、1.00，两轮 ELIM 在 MATH 256 档的正确题数均未变化。只用新一轮的开发数据训练评分器，Max 仍答对 272 题，35B 从 161 变为 162。固定采样内容与分批，改变轮询顺序和同分打破顺序共 32 次，两轮 ELIM 的平均正确率是 Max 88.11%、35B 51.59%，M2 为 91.00%、63.34%。这是顺序敏感性，不代表又采样了 32 次。</p>
+<h2 id="s3">04　两份同上限回答的对照</h2>
+<p>此处每次回答都允许 480 个输出 token。每批 n 题最多调用 n + floor(n/2) 次，MATH 共 466 次。所有方法共用开发集评分器，候选得分严格更高时才替换。准确率是最终选出的答案正确的比例，覆盖率是至少有一份已取候选答对的比例。后者仅作事后评估。</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>MATH 模型</th>
+<th style="text-align:right">策略</th>
+<th style="text-align:right">答对</th>
+<th style="text-align:right">准确率</th>
+<th style="text-align:right">覆盖率</th>
+<th style="text-align:right">调用数</th>
+<th style="text-align:right">输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Max</td>
+<td style="text-align:right">只答一次</td>
+<td style="text-align:right">288</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">92.60%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">55,393</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">随机</td>
+<td style="text-align:right">291</td>
+<td style="text-align:right">93.57%</td>
+<td style="text-align:right">93.89%</td>
+<td style="text-align:right">466</td>
+<td style="text-align:right">81,890</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">Ada-BoK</td>
+<td style="text-align:right">291</td>
+<td style="text-align:right">93.57%</td>
+<td style="text-align:right">93.89%</td>
+<td style="text-align:right">466</td>
+<td style="text-align:right">88,018</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">ELIM</td>
+<td style="text-align:right">294</td>
+<td style="text-align:right">94.53%</td>
+<td style="text-align:right">94.53%</td>
+<td style="text-align:right">436</td>
+<td style="text-align:right">85,254</td>
+</tr>
+<tr>
+<td>Max</td>
+<td style="text-align:right">同上限 M2</td>
+<td style="text-align:right">294</td>
+<td style="text-align:right">94.53%</td>
+<td style="text-align:right">94.86%</td>
+<td style="text-align:right">466</td>
+<td style="text-align:right">85,717</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">只答一次</td>
+<td style="text-align:right">227</td>
+<td style="text-align:right">72.99%</td>
+<td style="text-align:right">72.99%</td>
+<td style="text-align:right">311</td>
+<td style="text-align:right">83,872</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">随机</td>
+<td style="text-align:right">234</td>
+<td style="text-align:right">75.24%</td>
+<td style="text-align:right">75.56%</td>
+<td style="text-align:right">466</td>
+<td style="text-align:right">124,937</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">Ada-BoK</td>
+<td style="text-align:right">239</td>
+<td style="text-align:right">76.85%</td>
+<td style="text-align:right">76.85%</td>
+<td style="text-align:right">466</td>
+<td style="text-align:right">134,359</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">ELIM</td>
+<td style="text-align:right">241</td>
+<td style="text-align:right">77.49%</td>
+<td style="text-align:right">77.81%</td>
+<td style="text-align:right">456</td>
+<td style="text-align:right">129,009</td>
+</tr>
+<tr>
+<td>35B</td>
+<td style="text-align:right">同上限 M2</td>
+<td style="text-align:right">244</td>
+<td style="text-align:right">78.46%</td>
+<td style="text-align:right">78.46%</td>
+<td style="text-align:right">466</td>
+<td style="text-align:right">135,988</td>
+</tr>
+</tbody>
+</table></div>
+<p>Max 的同上限 M2 和 ELIM 均答对 294 题，ELIM 少用 30 次调用。35B 的 M2 比 Ada-BoK 多答对 5 题，差值 +1.61 个百分点 [0.31, 3.22]，比 ELIM 多答对 3 题，差值 +0.96 [0.00, 2.05]。两模型、两套题、96 和 480 两个上限共 8 个条件，M2 减 ELIM 的准确率差区间全部包含零。由此可见，96 短答后重新分配 480 长答的收益，不能直接推广到重复相同长度的采样。</p>
+<p>Ada-BoK 主对照保证每题至少答一次。另按论文数学设置允许跳过题目，使用首份和第二份样本的预计边际收益在全批分配。在 480 档，Max 未跳题，35B 在 MATH 上跳过 6 题，两者最终正确题数与至少一答版相同。96 档和可跳题版本的完整结果见复核包。</p>
+<h2 id="s4">05　把部分请求交给 Max</h2>
+<p>这组对照更接近第一篇论文的强弱模型路由。每题只调用一个模型，上限 480，按每批题数和名额比例向下取整。随机值为固定名额下所有等概率分配的准确率期望。项目近邻排序在这里估计一次模型升级的净收益。各列控制 Max 名额，不控制实际费用。</p>
+<div class="wrap"><table>
+<thead>
+<tr>
+<th>题库</th>
+<th style="text-align:right">Max 名额</th>
+<th style="text-align:right">Max 次数</th>
+<th style="text-align:right">随机期望</th>
+<th style="text-align:right">偏好排序</th>
+<th style="text-align:right">项目近邻排序</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MATH</td>
+<td style="text-align:right">25%</td>
+<td style="text-align:right">77</td>
+<td style="text-align:right">77.85%</td>
+<td style="text-align:right">84.24%</td>
+<td style="text-align:right">82.96%</td>
+</tr>
+<tr>
+<td>MATH</td>
+<td style="text-align:right">50%</td>
+<td style="text-align:right">155</td>
+<td style="text-align:right">82.77%</td>
+<td style="text-align:right">86.82%</td>
+<td style="text-align:right">85.85%</td>
+</tr>
+<tr>
+<td>MATH</td>
+<td style="text-align:right">75%</td>
+<td style="text-align:right">233</td>
+<td style="text-align:right">87.69%</td>
+<td style="text-align:right">89.71%</td>
+<td style="text-align:right">90.68%</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align:right">25%</td>
+<td style="text-align:right">50</td>
+<td style="text-align:right">96.75%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">96.50%</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align:right">50%</td>
+<td style="text-align:right">100</td>
+<td style="text-align:right">97.00%</td>
+<td style="text-align:right">96.50%</td>
+<td style="text-align:right">97.00%</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align:right">75%</td>
+<td style="text-align:right">150</td>
+<td style="text-align:right">97.25%</td>
+<td style="text-align:right">97.50%</td>
+<td style="text-align:right">97.50%</td>
+</tr>
+</tbody>
+</table></div>
+<p>MATH 的 50% 档实际调用 Max 155 次、35B 156 次。偏好排序答对 270 题，近邻排序答对 267 题。近邻减偏好的差值为 −0.96 个百分点 [−2.05, 0.00]。25% 和 75% 档的差值分别是 −1.29 和 +0.96 个百分点，两个区间也都包含零。两种方法在 MATH 的三档均超过随机期望，暂时没有证据表明某种排序始终占优。</p>
+<h2 id="s5">06　数据与解释范围</h2>
+<ul>
+<li>数据来自 <a href="https://github.com/Townley301/adaptive-inference-budget/tree/2a021da38aa64af59a8d2336127afd2dbdebe605">COMP7608 项目</a> 的两轮既有采样。每款模型每轮 3,865 条成功记录，合计 15,460 条。两轮系统提示、模型 ID、非思考模式、题号和输入长度相符，未核实服务端固定快照。未新增 API 请求。</li>
+<li>GSM8K 用 400 道开发题，MATH 整数子集用 255 道。各题库分别拟合，校准集不参与。测试标签只在决策后判分。原项目策略按新版采样回放，论文偏好预测和本地评分器默认使用两轮开发数据，单轮训练对照见 settings.csv。</li>
+<li>测试题固定种子 4 打乱，批大小 20。GSM8K 共 10 批，MATH 共 16 批，尾批 11 题。区间用种子 42 对相同批次联合有放回抽样 2,000 次，按抽中题数计算。区间不含重新生成和训练波动，未校正多重比较。</li>
+<li>论文对照只覆盖现有采样所支持的变体。原论文的不同模型、训练规模、过程奖励、大量同分布候选和完整 MATH-500 均不在本轮实验范围内。第二篇论文的投票版也列在复核包中，低预算往往无法完成第三轮，解释需谨慎。</li>
+</ul>
+
+<footer>COMP7608　/　专题对照　·　报告与图表可离线查看，论文链接需联网。</footer>
+</main><script>
+const DATA={"names":{"uniform":"均分","length":"项目 · 短题优先","route":"项目 · Routing","d_quota":"Damani · 固定名额","d_grid":"Damani · 同调度","d_recycle":"Damani · 二档回收","m2":"项目 · M2","m2_plus":"项目 · M2+","z_elim":"Zuo–Zhu · ELIM 两轮","z_elim3":"Zuo–Zhu · ELIM 三轮","m2_reward":"ELIM 改用 M2 排序","z_sc":"Zuo–Zhu · 投票","z_noelim":"去除淘汰","sc_round_robin":"轮询投票","random":"随机重答","truncated":"截断优先","m1_net":"M1 Net","d_random":"固定名额随机"},"rows":[{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"uniform","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"15468","correct":"185","threshold_reached":"0","accuracy":"0.925","gain_pp":"0.0","output_per_question":"77.34","budget_used":"0.483375"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"length","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"5.0","output_per_question":"78.035","budget_used":"0.48771875"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"route","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"5.0","output_per_question":"78.035","budget_used":"0.48771875"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"random","n":"200","limit":"32000","calls":"374","inputs":"42826","generated":"27626","correct":"194","threshold_reached":"0","accuracy":"0.97","gain_pp":"4.5","output_per_question":"138.13","budget_used":"0.8633125"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"truncated","n":"200","limit":"32000","calls":"370","inputs":"42430","generated":"27417","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"5.0","output_per_question":"137.085","budget_used":"0.85678125"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"m1_net","n":"200","limit":"32000","calls":"370","inputs":"42430","generated":"27417","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"5.0","output_per_question":"137.085","budget_used":"0.85678125"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"m2","n":"200","limit":"32000","calls":"370","inputs":"42165","generated":"27473","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"5.0","output_per_question":"137.365","budget_used":"0.85853125"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"m2_plus","n":"200","limit":"32000","calls":"249","inputs":"28917","generated":"19547","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"5.0","output_per_question":"97.735","budget_used":"0.61084375"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"d_quota","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"14781","correct":"176","threshold_reached":"0","accuracy":"0.88","gain_pp":"-4.5","output_per_question":"73.905","budget_used":"0.46190625"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"d_random","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"14172","correct":"169","threshold_reached":"0","accuracy":"0.845","gain_pp":"-8.0","output_per_question":"70.86","budget_used":"0.442875"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"d_recycle","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"5.0","output_per_question":"78.035","budget_used":"0.48771875"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"d_grid","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"5.0","output_per_question":"78.035","budget_used":"0.48771875"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"z_elim","n":"200","limit":"32000","calls":"302","inputs":"35057","generated":"23491","correct":"195","threshold_reached":"152","accuracy":"0.975","gain_pp":"5.0","output_per_question":"117.455","budget_used":"0.73409375"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"z_noelim","n":"200","limit":"32000","calls":"374","inputs":"42826","generated":"27626","correct":"194","threshold_reached":"0","accuracy":"0.97","gain_pp":"4.5","output_per_question":"138.13","budget_used":"0.8633125"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"m2_reward","n":"200","limit":"32000","calls":"302","inputs":"34987","generated":"23487","correct":"195","threshold_reached":"152","accuracy":"0.975","gain_pp":"5.0","output_per_question":"117.435","budget_used":"0.73396875"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"z_elim3","n":"200","limit":"32000","calls":"333","inputs":"38712","generated":"26594","correct":"195","threshold_reached":"155","accuracy":"0.975","gain_pp":"5.0","output_per_question":"132.97","budget_used":"0.8310625"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"z_sc","n":"200","limit":"32000","calls":"376","inputs":"43044","generated":"27871","correct":"193","threshold_reached":"144","accuracy":"0.965","gain_pp":"4.0","output_per_question":"139.355","budget_used":"0.87096875"},{"model":"qwen4-max","dataset":"gsm","budget":"160","policy":"sc_round_robin","n":"200","limit":"32000","calls":"378","inputs":"43281","generated":"27858","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"4.0","output_per_question":"139.29","budget_used":"0.8705625"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"uniform","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"15778","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"0.0","output_per_question":"78.89","budget_used":"0.3081640625"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"length","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"78.035","budget_used":"0.30482421875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"route","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"78.035","budget_used":"0.30482421875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"random","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"147.635","budget_used":"0.57669921875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"truncated","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"147.635","budget_used":"0.57669921875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"m1_net","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"147.635","budget_used":"0.57669921875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"m2","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"147.635","budget_used":"0.57669921875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"m2_plus","n":"200","limit":"51200","calls":"249","inputs":"28917","generated":"19547","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"97.735","budget_used":"0.38177734375"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"d_quota","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"15329","correct":"187","threshold_reached":"0","accuracy":"0.935","gain_pp":"-3.0","output_per_question":"76.645","budget_used":"0.29939453125"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"d_random","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"14526","correct":"175","threshold_reached":"0","accuracy":"0.875","gain_pp":"-9.0","output_per_question":"72.63","budget_used":"0.2837109375"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"d_recycle","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"78.035","budget_used":"0.30482421875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"d_grid","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"78.035","budget_used":"0.30482421875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"z_elim","n":"200","limit":"51200","calls":"303","inputs":"35140","generated":"23555","correct":"195","threshold_reached":"153","accuracy":"0.975","gain_pp":"1.0","output_per_question":"117.775","budget_used":"0.46005859375"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"z_noelim","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"1.0","output_per_question":"147.635","budget_used":"0.57669921875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"m2_reward","n":"200","limit":"51200","calls":"303","inputs":"35140","generated":"23555","correct":"195","threshold_reached":"153","accuracy":"0.975","gain_pp":"1.0","output_per_question":"117.775","budget_used":"0.46005859375"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"z_elim3","n":"200","limit":"51200","calls":"350","inputs":"40759","generated":"28952","correct":"195","threshold_reached":"157","accuracy":"0.975","gain_pp":"1.0","output_per_question":"144.76","budget_used":"0.56546875"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"z_sc","n":"200","limit":"51200","calls":"433","inputs":"50102","generated":"34046","correct":"195","threshold_reached":"198","accuracy":"0.975","gain_pp":"1.0","output_per_question":"170.23","budget_used":"0.6649609375"},{"model":"qwen4-max","dataset":"gsm","budget":"256","policy":"sc_round_robin","n":"200","limit":"51200","calls":"588","inputs":"67513","generated":"44622","correct":"194","threshold_reached":"0","accuracy":"0.97","gain_pp":"0.5","output_per_question":"223.11","budget_used":"0.8715234375"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"uniform","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"16028","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"80.14","budget_used":"0.20869791666666668"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"length","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"78.035","budget_used":"0.20321614583333333"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"route","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"78.035","budget_used":"0.20321614583333333"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"random","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"147.635","budget_used":"0.38446614583333333"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"truncated","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"147.635","budget_used":"0.38446614583333333"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"m1_net","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"147.635","budget_used":"0.38446614583333333"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"m2","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"147.635","budget_used":"0.38446614583333333"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"m2_plus","n":"200","limit":"76800","calls":"249","inputs":"28917","generated":"19547","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"97.735","budget_used":"0.25451822916666667"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"d_quota","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"15549","correct":"191","threshold_reached":"0","accuracy":"0.955","gain_pp":"-2.0","output_per_question":"77.745","budget_used":"0.2024609375"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"d_random","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"15014","correct":"186","threshold_reached":"0","accuracy":"0.93","gain_pp":"-4.5","output_per_question":"75.07","budget_used":"0.19549479166666667"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"d_recycle","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"78.035","budget_used":"0.20321614583333333"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"d_grid","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"15607","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"78.035","budget_used":"0.20321614583333333"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"z_elim","n":"200","limit":"76800","calls":"303","inputs":"35140","generated":"23555","correct":"195","threshold_reached":"153","accuracy":"0.975","gain_pp":"0.0","output_per_question":"117.775","budget_used":"0.30670572916666666"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"z_noelim","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"29527","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"147.635","budget_used":"0.38446614583333333"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"m2_reward","n":"200","limit":"76800","calls":"303","inputs":"35140","generated":"23555","correct":"195","threshold_reached":"153","accuracy":"0.975","gain_pp":"0.0","output_per_question":"117.775","budget_used":"0.30670572916666666"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"z_elim3","n":"200","limit":"76800","calls":"350","inputs":"40759","generated":"28952","correct":"195","threshold_reached":"157","accuracy":"0.975","gain_pp":"0.0","output_per_question":"144.76","budget_used":"0.37697916666666664"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"z_sc","n":"200","limit":"76800","calls":"433","inputs":"50102","generated":"34046","correct":"195","threshold_reached":"198","accuracy":"0.975","gain_pp":"0.0","output_per_question":"170.23","budget_used":"0.44330729166666666"},{"model":"qwen4-max","dataset":"gsm","budget":"384","policy":"sc_round_robin","n":"200","limit":"76800","calls":"600","inputs":"68802","generated":"45393","correct":"195","threshold_reached":"0","accuracy":"0.975","gain_pp":"0.0","output_per_question":"226.965","budget_used":"0.5910546875"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"uniform","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"36837","correct":"187","threshold_reached":"0","accuracy":"0.6012861736334405","gain_pp":"0.0","output_per_question":"118.44694533762058","budget_used":"0.7402934083601286"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"length","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"48495","correct":"253","threshold_reached":"0","accuracy":"0.8135048231511254","gain_pp":"21.221864951768488","output_per_question":"155.93247588424438","budget_used":"0.9745779742765274"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"route","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"48319","correct":"262","threshold_reached":"0","accuracy":"0.842443729903537","gain_pp":"24.115755627009648","output_per_question":"155.36655948553056","budget_used":"0.9710409967845659"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"random","n":"311","limit":"49760","calls":"408","inputs":"49015","generated":"44068","correct":"166","threshold_reached":"0","accuracy":"0.5337620578778135","gain_pp":"-6.752411575562701","output_per_question":"141.69774919614147","budget_used":"0.8856109324758843"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"truncated","n":"311","limit":"49760","calls":"388","inputs":"47400","generated":"44350","correct":"180","threshold_reached":"0","accuracy":"0.5787781350482315","gain_pp":"-2.2508038585209005","output_per_question":"142.60450160771705","budget_used":"0.8912781350482315"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"m1_net","n":"311","limit":"49760","calls":"388","inputs":"47400","generated":"44350","correct":"180","threshold_reached":"0","accuracy":"0.5787781350482315","gain_pp":"-2.2508038585209005","output_per_question":"142.60450160771705","budget_used":"0.8912781350482315"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"m2","n":"311","limit":"49760","calls":"398","inputs":"45175","generated":"44173","correct":"189","threshold_reached":"0","accuracy":"0.6077170418006431","gain_pp":"0.6430868167202572","output_per_question":"142.03536977491962","budget_used":"0.8877210610932476"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"m2_plus","n":"311","limit":"49760","calls":"423","inputs":"48087","generated":"48436","correct":"211","threshold_reached":"0","accuracy":"0.6784565916398714","gain_pp":"7.717041800643087","output_per_question":"155.7427652733119","budget_used":"0.9733922829581994"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"d_quota","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"34406","correct":"143","threshold_reached":"0","accuracy":"0.45980707395498394","gain_pp":"-14.14790996784566","output_per_question":"110.63022508038586","budget_used":"0.6914389067524116"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"d_random","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"30417","correct":"131","threshold_reached":"0","accuracy":"0.4212218649517685","gain_pp":"-18.006430868167204","output_per_question":"97.80385852090032","budget_used":"0.611274115755627"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"d_recycle","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"44293","correct":"192","threshold_reached":"0","accuracy":"0.617363344051447","gain_pp":"1.607717041800643","output_per_question":"142.42122186495178","budget_used":"0.8901326366559486"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"d_grid","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"47382","correct":"218","threshold_reached":"0","accuracy":"0.7009646302250804","gain_pp":"9.967845659163988","output_per_question":"152.35369774919613","budget_used":"0.9522106109324758"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"z_elim","n":"311","limit":"49760","calls":"388","inputs":"47400","generated":"44350","correct":"180","threshold_reached":"151","accuracy":"0.5787781350482315","gain_pp":"-2.2508038585209005","output_per_question":"142.60450160771705","budget_used":"0.8912781350482315"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"z_noelim","n":"311","limit":"49760","calls":"408","inputs":"49015","generated":"44068","correct":"166","threshold_reached":"0","accuracy":"0.5337620578778135","gain_pp":"-6.752411575562701","output_per_question":"141.69774919614147","budget_used":"0.8856109324758843"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"m2_reward","n":"311","limit":"49760","calls":"398","inputs":"45175","generated":"44173","correct":"189","threshold_reached":"156","accuracy":"0.6077170418006431","gain_pp":"0.6430868167202572","output_per_question":"142.03536977491962","budget_used":"0.8877210610932476"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"z_elim3","n":"311","limit":"49760","calls":"388","inputs":"47400","generated":"44350","correct":"180","threshold_reached":"151","accuracy":"0.5787781350482315","gain_pp":"-2.2508038585209005","output_per_question":"142.60450160771705","budget_used":"0.8912781350482315"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"z_sc","n":"311","limit":"49760","calls":"408","inputs":"49015","generated":"44068","correct":"165","threshold_reached":"34","accuracy":"0.5305466237942122","gain_pp":"-7.07395498392283","output_per_question":"141.69774919614147","budget_used":"0.8856109324758843"},{"model":"qwen4-max","dataset":"math","budget":"160","policy":"sc_round_robin","n":"311","limit":"49760","calls":"408","inputs":"49015","generated":"44068","correct":"165","threshold_reached":"0","accuracy":"0.5305466237942122","gain_pp":"-7.07395498392283","output_per_question":"141.69774919614147","budget_used":"0.8856109324758843"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"uniform","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"45831","correct":"242","threshold_reached":"0","accuracy":"0.7781350482315113","gain_pp":"0.0","output_per_question":"147.36655948553056","budget_used":"0.5756506229903537"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"length","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"55393","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"14.790996784565916","output_per_question":"178.11254019292605","budget_used":"0.6957521101286174"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"route","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"55393","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"14.790996784565916","output_per_question":"178.11254019292605","budget_used":"0.6957521101286174"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"random","n":"311","limit":"79616","calls":"565","inputs":"67417","generated":"73054","correct":"258","threshold_reached":"0","accuracy":"0.8295819935691319","gain_pp":"5.144694533762058","output_per_question":"234.90032154340835","budget_used":"0.9175793810289389"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"truncated","n":"311","limit":"79616","calls":"530","inputs":"64426","generated":"73078","correct":"272","threshold_reached":"0","accuracy":"0.8745980707395499","gain_pp":"9.646302250803858","output_per_question":"234.97749196141478","budget_used":"0.9178808279742765"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"m1_net","n":"311","limit":"79616","calls":"530","inputs":"64426","generated":"73078","correct":"272","threshold_reached":"0","accuracy":"0.8745980707395499","gain_pp":"9.646302250803858","output_per_question":"234.97749196141478","budget_used":"0.9178808279742765"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"m2","n":"311","limit":"79616","calls":"538","inputs":"64529","generated":"73167","correct":"283","threshold_reached":"0","accuracy":"0.909967845659164","gain_pp":"13.183279742765274","output_per_question":"235.2636655948553","budget_used":"0.9189986937299035"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"m2_plus","n":"311","limit":"79616","calls":"509","inputs":"62544","generated":"71916","correct":"287","threshold_reached":"0","accuracy":"0.9228295819935691","gain_pp":"14.469453376205788","output_per_question":"231.2411575562701","budget_used":"0.9032857717041801"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"d_quota","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"45025","correct":"191","threshold_reached":"0","accuracy":"0.6141479099678456","gain_pp":"-16.39871382636656","output_per_question":"144.7749196141479","budget_used":"0.5655270297427653"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"d_random","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"37927","correct":"182","threshold_reached":"0","accuracy":"0.5852090032154341","gain_pp":"-19.292604501607716","output_per_question":"121.95176848874598","budget_used":"0.476374095659164"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"d_recycle","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"55393","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"14.790996784565916","output_per_question":"178.11254019292605","budget_used":"0.6957521101286174"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"d_grid","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"55393","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"14.790996784565916","output_per_question":"178.11254019292605","budget_used":"0.6957521101286174"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"z_elim","n":"311","limit":"79616","calls":"495","inputs":"61075","generated":"70402","correct":"272","threshold_reached":"194","accuracy":"0.8745980707395499","gain_pp":"9.646302250803858","output_per_question":"226.37299035369776","budget_used":"0.8842694935691319"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"z_noelim","n":"311","limit":"79616","calls":"565","inputs":"67417","generated":"73054","correct":"258","threshold_reached":"0","accuracy":"0.8295819935691319","gain_pp":"5.144694533762058","output_per_question":"234.90032154340835","budget_used":"0.9175793810289389"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"m2_reward","n":"311","limit":"79616","calls":"503","inputs":"61178","generated":"70491","correct":"283","threshold_reached":"201","accuracy":"0.909967845659164","gain_pp":"13.183279742765274","output_per_question":"226.65916398713827","budget_used":"0.8853873593247589"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"z_elim3","n":"311","limit":"79616","calls":"509","inputs":"62879","generated":"74071","correct":"272","threshold_reached":"196","accuracy":"0.8745980707395499","gain_pp":"9.646302250803858","output_per_question":"238.17041800643088","budget_used":"0.9303531953376206"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"z_sc","n":"311","limit":"79616","calls":"569","inputs":"67967","generated":"73696","correct":"255","threshold_reached":"89","accuracy":"0.819935691318328","gain_pp":"4.180064308681672","output_per_question":"236.96463022508038","budget_used":"0.9256430868167203"},{"model":"qwen4-max","dataset":"math","budget":"256","policy":"sc_round_robin","n":"311","limit":"79616","calls":"570","inputs":"68071","generated":"73723","correct":"255","threshold_reached":"0","accuracy":"0.819935691318328","gain_pp":"4.180064308681672","output_per_question":"237.05144694533763","budget_used":"0.9259822146302251"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"uniform","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"51088","correct":"276","threshold_reached":"0","accuracy":"0.887459807073955","gain_pp":"0.0","output_per_question":"164.2700964630225","budget_used":"0.4277867095391211"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"length","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"55393","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"178.11254019292605","budget_used":"0.46383474008574493"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"route","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"55393","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"178.11254019292605","budget_used":"0.46383474008574493"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"random","n":"311","limit":"119424","calls":"622","inputs":"73856","generated":"81823","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"263.09646302250803","budget_used":"0.6851470391211146"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"truncated","n":"311","limit":"119424","calls":"622","inputs":"73856","generated":"81823","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"263.09646302250803","budget_used":"0.6851470391211146"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"m1_net","n":"311","limit":"119424","calls":"622","inputs":"73856","generated":"81823","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"263.09646302250803","budget_used":"0.6851470391211146"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"m2","n":"311","limit":"119424","calls":"622","inputs":"73856","generated":"81823","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"263.09646302250803","budget_used":"0.6851470391211146"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"m2_plus","n":"311","limit":"119424","calls":"512","inputs":"63246","generated":"73742","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"237.11254019292605","budget_used":"0.6174805734190782"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"d_quota","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"51858","correct":"248","threshold_reached":"0","accuracy":"0.797427652733119","gain_pp":"-9.003215434083602","output_per_question":"166.7459807073955","budget_used":"0.43423432475884244"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"d_random","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"49147","correct":"244","threshold_reached":"0","accuracy":"0.7845659163987139","gain_pp":"-10.289389067524116","output_per_question":"158.02893890675242","budget_used":"0.41153369506966775"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"d_recycle","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"55393","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"178.11254019292605","budget_used":"0.46383474008574493"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"d_grid","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"55393","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"178.11254019292605","budget_used":"0.46383474008574493"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"z_elim","n":"311","limit":"119424","calls":"512","inputs":"63246","generated":"73742","correct":"288","threshold_reached":"202","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"237.11254019292605","budget_used":"0.6174805734190782"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"z_noelim","n":"311","limit":"119424","calls":"622","inputs":"73856","generated":"81823","correct":"288","threshold_reached":"0","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"263.09646302250803","budget_used":"0.6851470391211146"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"m2_reward","n":"311","limit":"119424","calls":"512","inputs":"63246","generated":"73742","correct":"288","threshold_reached":"202","accuracy":"0.9260450160771704","gain_pp":"3.8585209003215435","output_per_question":"237.11254019292605","budget_used":"0.6174805734190782"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"z_elim3","n":"311","limit":"119424","calls":"614","inputs":"76987","generated":"99966","correct":"294","threshold_reached":"217","accuracy":"0.9453376205787781","gain_pp":"5.787781350482315","output_per_question":"321.43408360128615","budget_used":"0.8370679260450161"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"z_sc","n":"311","limit":"119424","calls":"759","inputs":"91535","generated":"112351","correct":"292","threshold_reached":"227","accuracy":"0.9389067524115756","gain_pp":"5.144694533762058","output_per_question":"361.2572347266881","budget_used":"0.9407740487674169"},{"model":"qwen4-max","dataset":"math","budget":"384","policy":"sc_round_robin","n":"311","limit":"119424","calls":"806","inputs":"95854","generated":"113285","correct":"291","threshold_reached":"0","accuracy":"0.9356913183279743","gain_pp":"4.823151125401929","output_per_question":"364.2604501607717","budget_used":"0.9485949222936764"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"uniform","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"17748","correct":"177","threshold_reached":"0","accuracy":"0.885","gain_pp":"0.0","output_per_question":"88.74","budget_used":"0.554625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"length","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"8.0","output_per_question":"102.44","budget_used":"0.64025"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"route","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"8.0","output_per_question":"102.44","budget_used":"0.64025"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"random","n":"200","limit":"32000","calls":"325","inputs":"36986","generated":"28139","correct":"166","threshold_reached":"0","accuracy":"0.83","gain_pp":"-5.5","output_per_question":"140.695","budget_used":"0.87934375"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"truncated","n":"200","limit":"32000","calls":"294","inputs":"34144","generated":"28101","correct":"186","threshold_reached":"0","accuracy":"0.93","gain_pp":"4.5","output_per_question":"140.505","budget_used":"0.87815625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"m1_net","n":"200","limit":"32000","calls":"294","inputs":"34144","generated":"28101","correct":"186","threshold_reached":"0","accuracy":"0.93","gain_pp":"4.5","output_per_question":"140.505","budget_used":"0.87815625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"m2","n":"200","limit":"32000","calls":"299","inputs":"34696","generated":"28630","correct":"192","threshold_reached":"0","accuracy":"0.96","gain_pp":"7.5","output_per_question":"143.15","budget_used":"0.8946875"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"m2_plus","n":"200","limit":"32000","calls":"297","inputs":"34647","generated":"28539","correct":"192","threshold_reached":"0","accuracy":"0.96","gain_pp":"7.5","output_per_question":"142.695","budget_used":"0.89184375"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"d_quota","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"17407","correct":"148","threshold_reached":"0","accuracy":"0.74","gain_pp":"-14.5","output_per_question":"87.035","budget_used":"0.54396875"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"d_random","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"16617","correct":"139","threshold_reached":"0","accuracy":"0.695","gain_pp":"-19.0","output_per_question":"83.085","budget_used":"0.51928125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"d_recycle","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"8.0","output_per_question":"102.44","budget_used":"0.64025"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"d_grid","n":"200","limit":"32000","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"8.0","output_per_question":"102.44","budget_used":"0.64025"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"z_elim","n":"200","limit":"32000","calls":"312","inputs":"35674","generated":"28473","correct":"174","threshold_reached":"72","accuracy":"0.87","gain_pp":"-1.5","output_per_question":"142.365","budget_used":"0.88978125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"z_noelim","n":"200","limit":"32000","calls":"325","inputs":"36986","generated":"28139","correct":"167","threshold_reached":"0","accuracy":"0.835","gain_pp":"-5.0","output_per_question":"140.695","budget_used":"0.87934375"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"m2_reward","n":"200","limit":"32000","calls":"296","inputs":"34341","generated":"28428","correct":"192","threshold_reached":"69","accuracy":"0.96","gain_pp":"7.5","output_per_question":"142.14","budget_used":"0.888375"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"z_elim3","n":"200","limit":"32000","calls":"312","inputs":"35674","generated":"28473","correct":"174","threshold_reached":"72","accuracy":"0.87","gain_pp":"-1.5","output_per_question":"142.365","budget_used":"0.88978125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"z_sc","n":"200","limit":"32000","calls":"325","inputs":"36986","generated":"28139","correct":"165","threshold_reached":"83","accuracy":"0.825","gain_pp":"-6.0","output_per_question":"140.695","budget_used":"0.87934375"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"160","policy":"sc_round_robin","n":"200","limit":"32000","calls":"325","inputs":"36986","generated":"28139","correct":"165","threshold_reached":"0","accuracy":"0.825","gain_pp":"-6.0","output_per_question":"140.695","budget_used":"0.87934375"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"uniform","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"19761","correct":"187","threshold_reached":"0","accuracy":"0.935","gain_pp":"0.0","output_per_question":"98.805","budget_used":"0.38595703125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"length","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"102.44","budget_used":"0.40015625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"route","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"102.44","budget_used":"0.40015625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"random","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"180.285","budget_used":"0.70423828125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"truncated","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"180.285","budget_used":"0.70423828125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"m1_net","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"180.285","budget_used":"0.70423828125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"m2","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"180.285","budget_used":"0.70423828125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"m2_plus","n":"200","limit":"51200","calls":"307","inputs":"36055","generated":"29554","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"147.77","budget_used":"0.5772265625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"d_quota","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"18972","correct":"169","threshold_reached":"0","accuracy":"0.845","gain_pp":"-9.0","output_per_question":"94.86","budget_used":"0.370546875"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"d_random","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"17548","correct":"152","threshold_reached":"0","accuracy":"0.76","gain_pp":"-17.5","output_per_question":"87.74","budget_used":"0.342734375"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"d_recycle","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"102.44","budget_used":"0.40015625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"d_grid","n":"200","limit":"51200","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"102.44","budget_used":"0.40015625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"z_elim","n":"200","limit":"51200","calls":"356","inputs":"40903","generated":"32914","correct":"193","threshold_reached":"90","accuracy":"0.965","gain_pp":"3.0","output_per_question":"164.57","budget_used":"0.6428515625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"z_noelim","n":"200","limit":"51200","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"3.0","output_per_question":"180.285","budget_used":"0.70423828125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"m2_reward","n":"200","limit":"51200","calls":"356","inputs":"40903","generated":"32914","correct":"193","threshold_reached":"90","accuracy":"0.965","gain_pp":"3.0","output_per_question":"164.57","budget_used":"0.6428515625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"z_elim3","n":"200","limit":"51200","calls":"454","inputs":"52064","generated":"44381","correct":"193","threshold_reached":"95","accuracy":"0.965","gain_pp":"3.0","output_per_question":"221.905","budget_used":"0.86681640625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"z_sc","n":"200","limit":"51200","calls":"453","inputs":"52392","generated":"44268","correct":"194","threshold_reached":"174","accuracy":"0.97","gain_pp":"3.5","output_per_question":"221.34","budget_used":"0.864609375"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"256","policy":"sc_round_robin","n":"200","limit":"51200","calls":"517","inputs":"58964","generated":"46901","correct":"192","threshold_reached":"0","accuracy":"0.96","gain_pp":"2.5","output_per_question":"234.505","budget_used":"0.91603515625"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"uniform","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"20504","correct":"190","threshold_reached":"0","accuracy":"0.95","gain_pp":"0.0","output_per_question":"102.52","budget_used":"0.26697916666666666"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"length","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"102.44","budget_used":"0.26677083333333335"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"route","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"102.44","budget_used":"0.26677083333333335"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"random","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"180.285","budget_used":"0.4694921875"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"truncated","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"180.285","budget_used":"0.4694921875"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"m1_net","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"180.285","budget_used":"0.4694921875"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"m2","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"180.285","budget_used":"0.4694921875"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"m2_plus","n":"200","limit":"76800","calls":"307","inputs":"36055","generated":"29554","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"147.77","budget_used":"0.38481770833333334"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"d_quota","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"19916","correct":"186","threshold_reached":"0","accuracy":"0.93","gain_pp":"-2.0","output_per_question":"99.58","budget_used":"0.2593229166666667"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"d_random","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"19110","correct":"176","threshold_reached":"0","accuracy":"0.88","gain_pp":"-7.0","output_per_question":"95.55","budget_used":"0.248828125"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"d_recycle","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"102.44","budget_used":"0.26677083333333335"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"d_grid","n":"200","limit":"76800","calls":"200","inputs":"22934","generated":"20488","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"102.44","budget_used":"0.26677083333333335"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"z_elim","n":"200","limit":"76800","calls":"356","inputs":"40903","generated":"32914","correct":"193","threshold_reached":"90","accuracy":"0.965","gain_pp":"1.5","output_per_question":"164.57","budget_used":"0.42856770833333335"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"z_noelim","n":"200","limit":"76800","calls":"400","inputs":"45868","generated":"36057","correct":"193","threshold_reached":"0","accuracy":"0.965","gain_pp":"1.5","output_per_question":"180.285","budget_used":"0.4694921875"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"m2_reward","n":"200","limit":"76800","calls":"356","inputs":"40903","generated":"32914","correct":"193","threshold_reached":"90","accuracy":"0.965","gain_pp":"1.5","output_per_question":"164.57","budget_used":"0.42856770833333335"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"z_elim3","n":"200","limit":"76800","calls":"466","inputs":"53472","generated":"45533","correct":"193","threshold_reached":"95","accuracy":"0.965","gain_pp":"1.5","output_per_question":"227.665","budget_used":"0.5928776041666667"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"z_sc","n":"200","limit":"76800","calls":"470","inputs":"54655","generated":"46417","correct":"194","threshold_reached":"191","accuracy":"0.97","gain_pp":"2.0","output_per_question":"232.085","budget_used":"0.6043880208333333"},{"model":"qwen4-35b-a3b","dataset":"gsm","budget":"384","policy":"sc_round_robin","n":"200","limit":"76800","calls":"600","inputs":"68802","generated":"55701","correct":"194","threshold_reached":"0","accuracy":"0.97","gain_pp":"2.0","output_per_question":"278.505","budget_used":"0.7252734375"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"uniform","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"41740","correct":"112","threshold_reached":"0","accuracy":"0.36012861736334406","gain_pp":"0.0","output_per_question":"134.2122186495177","budget_used":"0.8388263665594855"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"length","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"49309","correct":"146","threshold_reached":"0","accuracy":"0.4694533762057878","gain_pp":"10.932475884244372","output_per_question":"158.5498392282958","budget_used":"0.9909364951768489"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"route","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"49280","correct":"151","threshold_reached":"0","accuracy":"0.4855305466237942","gain_pp":"12.540192926045016","output_per_question":"158.4565916398714","budget_used":"0.9903536977491961"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"random","n":"311","limit":"49760","calls":"377","inputs":"45479","generated":"44294","correct":"102","threshold_reached":"0","accuracy":"0.3279742765273312","gain_pp":"-3.215434083601286","output_per_question":"142.42443729903536","budget_used":"0.890152733118971"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"truncated","n":"311","limit":"49760","calls":"365","inputs":"44558","generated":"44765","correct":"105","threshold_reached":"0","accuracy":"0.33762057877813506","gain_pp":"-2.2508038585209005","output_per_question":"143.93890675241158","budget_used":"0.8996181672025724"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"m1_net","n":"311","limit":"49760","calls":"365","inputs":"44558","generated":"44765","correct":"105","threshold_reached":"0","accuracy":"0.33762057877813506","gain_pp":"-2.2508038585209005","output_per_question":"143.93890675241158","budget_used":"0.8996181672025724"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"m2","n":"311","limit":"49760","calls":"382","inputs":"43365","generated":"44460","correct":"130","threshold_reached":"0","accuracy":"0.4180064308681672","gain_pp":"5.787781350482315","output_per_question":"142.95819935691318","budget_used":"0.8934887459807074"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"m2_plus","n":"311","limit":"49760","calls":"407","inputs":"45771","generated":"48990","correct":"144","threshold_reached":"0","accuracy":"0.4630225080385852","gain_pp":"10.289389067524116","output_per_question":"157.524115755627","budget_used":"0.9845257234726688"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"d_quota","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"31878","correct":"90","threshold_reached":"0","accuracy":"0.28938906752411575","gain_pp":"-7.07395498392283","output_per_question":"102.50160771704181","budget_used":"0.6406350482315113"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"d_random","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"34464","correct":"93","threshold_reached":"0","accuracy":"0.2990353697749196","gain_pp":"-6.109324758842444","output_per_question":"110.81672025723472","budget_used":"0.692604501607717"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"d_recycle","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"46063","correct":"137","threshold_reached":"0","accuracy":"0.4405144694533762","gain_pp":"8.038585209003216","output_per_question":"148.11254019292605","budget_used":"0.9257033762057878"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"d_grid","n":"311","limit":"49760","calls":"311","inputs":"36928","generated":"49198","correct":"149","threshold_reached":"0","accuracy":"0.4790996784565916","gain_pp":"11.897106109324758","output_per_question":"158.19292604501607","budget_used":"0.9887057877813504"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"z_elim","n":"311","limit":"49760","calls":"368","inputs":"44838","generated":"44746","correct":"104","threshold_reached":"78","accuracy":"0.33440514469453375","gain_pp":"-2.572347266881029","output_per_question":"143.87781350482314","budget_used":"0.8992363344051447"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"z_noelim","n":"311","limit":"49760","calls":"377","inputs":"45479","generated":"44294","correct":"102","threshold_reached":"0","accuracy":"0.3279742765273312","gain_pp":"-3.215434083601286","output_per_question":"142.42443729903536","budget_used":"0.890152733118971"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"m2_reward","n":"311","limit":"49760","calls":"382","inputs":"43365","generated":"44460","correct":"130","threshold_reached":"88","accuracy":"0.4180064308681672","gain_pp":"5.787781350482315","output_per_question":"142.95819935691318","budget_used":"0.8934887459807074"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"z_elim3","n":"311","limit":"49760","calls":"368","inputs":"44838","generated":"44746","correct":"104","threshold_reached":"78","accuracy":"0.33440514469453375","gain_pp":"-2.572347266881029","output_per_question":"143.87781350482314","budget_used":"0.8992363344051447"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"z_sc","n":"311","limit":"49760","calls":"377","inputs":"45479","generated":"44294","correct":"102","threshold_reached":"17","accuracy":"0.3279742765273312","gain_pp":"-3.215434083601286","output_per_question":"142.42443729903536","budget_used":"0.890152733118971"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"160","policy":"sc_round_robin","n":"311","limit":"49760","calls":"377","inputs":"45479","generated":"44294","correct":"102","threshold_reached":"0","accuracy":"0.3279742765273312","gain_pp":"-3.215434083601286","output_per_question":"142.42443729903536","budget_used":"0.890152733118971"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"uniform","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"58361","correct":"160","threshold_reached":"0","accuracy":"0.5144694533762058","gain_pp":"0.0","output_per_question":"187.65594855305466","budget_used":"0.7330310490353698"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"length","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"77702","correct":"220","threshold_reached":"0","accuracy":"0.707395498392283","gain_pp":"19.292604501607716","output_per_question":"249.84565916398714","budget_used":"0.9759596061093248"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"route","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"77673","correct":"215","threshold_reached":"0","accuracy":"0.6913183279742765","gain_pp":"17.684887459807072","output_per_question":"249.7524115755627","budget_used":"0.9755953577170418"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"random","n":"311","limit":"79616","calls":"487","inputs":"58625","generated":"75050","correct":"158","threshold_reached":"0","accuracy":"0.5080385852090032","gain_pp":"-0.6430868167202572","output_per_question":"241.3183279742765","budget_used":"0.9426497186495176"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"truncated","n":"311","limit":"79616","calls":"458","inputs":"56055","generated":"75202","correct":"162","threshold_reached":"0","accuracy":"0.5209003215434084","gain_pp":"0.6430868167202572","output_per_question":"241.80707395498393","budget_used":"0.944558882636656"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"m1_net","n":"311","limit":"79616","calls":"458","inputs":"56055","generated":"75202","correct":"162","threshold_reached":"0","accuracy":"0.5209003215434084","gain_pp":"0.6430868167202572","output_per_question":"241.80707395498393","budget_used":"0.944558882636656"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"m2","n":"311","limit":"79616","calls":"481","inputs":"54466","generated":"75333","correct":"197","threshold_reached":"0","accuracy":"0.6334405144694534","gain_pp":"11.897106109324758","output_per_question":"242.22829581993568","budget_used":"0.9462042805466238"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"m2_plus","n":"311","limit":"79616","calls":"493","inputs":"56191","generated":"78249","correct":"200","threshold_reached":"0","accuracy":"0.6430868167202572","gain_pp":"12.861736334405144","output_per_question":"251.60450160771705","budget_used":"0.9828300844051447"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"d_quota","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"43268","correct":"133","threshold_reached":"0","accuracy":"0.42765273311897106","gain_pp":"-8.681672025723472","output_per_question":"139.12540192926045","budget_used":"0.5434586012861736"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"d_random","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"48206","correct":"137","threshold_reached":"0","accuracy":"0.4405144694533762","gain_pp":"-7.395498392282958","output_per_question":"155.00321543408361","budget_used":"0.6054813102893891"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"d_recycle","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"75460","correct":"203","threshold_reached":"0","accuracy":"0.6527331189710611","gain_pp":"13.82636655948553","output_per_question":"242.63665594855306","budget_used":"0.9477994372990354"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"d_grid","n":"311","limit":"79616","calls":"311","inputs":"36928","generated":"77522","correct":"210","threshold_reached":"0","accuracy":"0.6752411575562701","gain_pp":"16.077170418006432","output_per_question":"249.2668810289389","budget_used":"0.9736987540192926"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"z_elim","n":"311","limit":"79616","calls":"463","inputs":"56524","generated":"74526","correct":"161","threshold_reached":"120","accuracy":"0.5176848874598071","gain_pp":"0.3215434083601286","output_per_question":"239.63344051446944","budget_used":"0.9360681270096463"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"z_noelim","n":"311","limit":"79616","calls":"487","inputs":"58625","generated":"75050","correct":"158","threshold_reached":"0","accuracy":"0.5080385852090032","gain_pp":"-0.6430868167202572","output_per_question":"241.3183279742765","budget_used":"0.9426497186495176"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"m2_reward","n":"311","limit":"79616","calls":"481","inputs":"54466","generated":"75333","correct":"197","threshold_reached":"142","accuracy":"0.6334405144694534","gain_pp":"11.897106109324758","output_per_question":"242.22829581993568","budget_used":"0.9462042805466238"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"z_elim3","n":"311","limit":"79616","calls":"463","inputs":"56524","generated":"74526","correct":"161","threshold_reached":"120","accuracy":"0.5176848874598071","gain_pp":"0.3215434083601286","output_per_question":"239.63344051446944","budget_used":"0.9360681270096463"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"z_sc","n":"311","limit":"79616","calls":"487","inputs":"58625","generated":"75050","correct":"158","threshold_reached":"38","accuracy":"0.5080385852090032","gain_pp":"-0.6430868167202572","output_per_question":"241.3183279742765","budget_used":"0.9426497186495176"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"256","policy":"sc_round_robin","n":"311","limit":"79616","calls":"487","inputs":"58625","generated":"75050","correct":"158","threshold_reached":"0","accuracy":"0.5080385852090032","gain_pp":"-0.6430868167202572","output_per_question":"241.3183279742765","budget_used":"0.9426497186495176"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"uniform","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"74402","correct":"207","threshold_reached":"0","accuracy":"0.6655948553054662","gain_pp":"0.0","output_per_question":"239.23472668810288","budget_used":"0.623007100750268"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"length","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"83872","correct":"227","threshold_reached":"0","accuracy":"0.729903536977492","gain_pp":"6.430868167202572","output_per_question":"269.6848874598071","budget_used":"0.7023043944265809"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"route","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"83872","correct":"227","threshold_reached":"0","accuracy":"0.729903536977492","gain_pp":"6.430868167202572","output_per_question":"269.6848874598071","budget_used":"0.7023043944265809"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"random","n":"311","limit":"119424","calls":"612","inputs":"72823","generated":"108770","correct":"223","threshold_reached":"0","accuracy":"0.7170418006430869","gain_pp":"5.144694533762058","output_per_question":"349.7427652733119","budget_used":"0.9107884512325831"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"truncated","n":"311","limit":"119424","calls":"596","inputs":"71328","generated":"108634","correct":"224","threshold_reached":"0","accuracy":"0.7202572347266881","gain_pp":"5.466237942122186","output_per_question":"349.30546623794214","budget_used":"0.9096496516613076"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"m1_net","n":"311","limit":"119424","calls":"596","inputs":"71328","generated":"108634","correct":"224","threshold_reached":"0","accuracy":"0.7202572347266881","gain_pp":"5.466237942122186","output_per_question":"349.30546623794214","budget_used":"0.9096496516613076"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"m2","n":"311","limit":"119424","calls":"598","inputs":"71241","generated":"108875","correct":"227","threshold_reached":"0","accuracy":"0.729903536977492","gain_pp":"6.430868167202572","output_per_question":"350.08038585209005","budget_used":"0.9116676714898178"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"m2_plus","n":"311","limit":"119424","calls":"555","inputs":"67686","generated":"105941","correct":"227","threshold_reached":"0","accuracy":"0.729903536977492","gain_pp":"6.430868167202572","output_per_question":"340.64630225080384","budget_used":"0.8870997454448017"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"d_quota","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"68024","correct":"188","threshold_reached":"0","accuracy":"0.6045016077170418","gain_pp":"-6.109324758842444","output_per_question":"218.7266881028939","budget_used":"0.5696007502679529"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"d_random","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"71273","correct":"183","threshold_reached":"0","accuracy":"0.5884244372990354","gain_pp":"-7.717041800643087","output_per_question":"229.17363344051446","budget_used":"0.5968063370846731"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"d_recycle","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"83872","correct":"227","threshold_reached":"0","accuracy":"0.729903536977492","gain_pp":"6.430868167202572","output_per_question":"269.6848874598071","budget_used":"0.7023043944265809"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"d_grid","n":"311","limit":"119424","calls":"311","inputs":"36928","generated":"83872","correct":"227","threshold_reached":"0","accuracy":"0.729903536977492","gain_pp":"6.430868167202572","output_per_question":"269.6848874598071","budget_used":"0.7023043944265809"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"z_elim","n":"311","limit":"119424","calls":"565","inputs":"68791","generated":"106249","correct":"224","threshold_reached":"168","accuracy":"0.7202572347266881","gain_pp":"5.466237942122186","output_per_question":"341.636655948553","budget_used":"0.8896787915326902"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"z_noelim","n":"311","limit":"119424","calls":"612","inputs":"72823","generated":"108770","correct":"223","threshold_reached":"0","accuracy":"0.7170418006430869","gain_pp":"5.144694533762058","output_per_question":"349.7427652733119","budget_used":"0.9107884512325831"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"m2_reward","n":"311","limit":"119424","calls":"566","inputs":"68573","generated":"106449","correct":"227","threshold_reached":"170","accuracy":"0.729903536977492","gain_pp":"6.430868167202572","output_per_question":"342.2797427652733","budget_used":"0.8913534967845659"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"z_elim3","n":"311","limit":"119424","calls":"589","inputs":"72201","generated":"114283","correct":"228","threshold_reached":"170","accuracy":"0.7331189710610932","gain_pp":"6.752411575562701","output_per_question":"367.46945337620576","budget_used":"0.9569517015005359"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"z_sc","n":"311","limit":"119424","calls":"629","inputs":"75216","generated":"113870","correct":"224","threshold_reached":"76","accuracy":"0.7202572347266881","gain_pp":"5.466237942122186","output_per_question":"366.14147909967846","budget_used":"0.9534934351554126"},{"model":"qwen4-35b-a3b","dataset":"math","budget":"384","policy":"sc_round_robin","n":"311","limit":"119424","calls":"639","inputs":"76111","generated":"114439","correct":"224","threshold_reached":"0","accuracy":"0.7202572347266881","gain_pp":"5.466237942122186","output_per_question":"367.9710610932476","budget_used":"0.9582579715969989"}],"models":{"qwen4-max":"Max","qwen4-35b-a3b":"35B"},"sets":{"math":"MATH","gsm":"GSM8K"}};
+const get=id=>document.getElementById(id);
+function draw(){
+ const rows=DATA.rows.filter(r=>r.dataset===get('ds').value&&r.model===get('model').value&&r.budget===get('budget').value);
+ const num=x=>Number(x).toLocaleString('en-US');
+ get('live').innerHTML=rows.sort((x,y)=>y.correct-x.correct||x.generated-y.generated).map(r=>{
+ const a=Number(r.accuracy)*100,g=Number(r.gain_pp);
+ return '<tr><td>'+DATA.names[r.policy]+'</td><td>'+r.correct+' / '+r.n+'</td><td style="background:linear-gradient(to right,#d4ede7 '+a+'%,transparent '+a+'%)">'+a.toFixed(2)+'%</td><td class="'+(g>0?'good':g<0?'cost':'')+'">'+(g>0?'+':'')+g.toFixed(2)+'</td><td>'+num(r.calls)+'</td><td>'+num(r.inputs)+'</td><td>'+num(r.generated)+'</td></tr>';
+ }).join('');
+}
+for(const id of ['ds','model','budget'])get(id).addEventListener('change',draw);
+draw();
+</script></body></html>

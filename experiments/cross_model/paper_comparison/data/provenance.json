@@ -1,0 +1,32 @@
+{
+  "qwen4-max": {
+    "params": {
+      "model": "qwen4-max",
+      "enable_thinking": false,
+      "stream": false
+    },
+    "prompt": "Solve the math problem. Show your working briefly. On a new line write FINAL: followed by only the integer answer.",
+    "sampling": "provider defaults",
+    "new_run": "taskA-5b935b6-20261214-max",
+    "old_run": "run-1",
+    "old_revision": "145565a",
+    "n_pairs": 3865,
+    "changed_answers": 272,
+    "changed_output_lengths": 2594
+  },
+  "qwen4-35b-a3b": {
+    "params": {
+      "model": "qwen4-35b-a3b",
+      "enable_thinking": false,
+      "stream": false
+    },
+    "prompt": "Solve the math problem. Show your working briefly. On a new line write FINAL: followed by only the integer answer.",
+    "sampling": "provider defaults",
+    "new_run": "taskA-5b935b6-20261214-35b",
+    "old_run": "run-1",
+    "old_revision": "145565a",
+    "n_pairs": 3865,
+    "changed_answers": 382,
+    "changed_output_lengths": 2381
+  }
+}
