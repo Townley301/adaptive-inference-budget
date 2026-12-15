@@ -1,0 +1,34 @@
+{
+  "params": {
+    "model": "deepseek-flash",
+    "thinking": {
+      "type": "disabled"
+    }
+  },
+  "returned": [
+    "deepseek-flash"
+  ],
+  "run_id": "comp7608-deepseek-20261215",
+  "provider": "api.deepseek.com",
+  "system": "Solve the math problem. Show your working briefly. On a new line write FINAL: followed by only the integer answer.",
+  "sampling": "provider defaults",
+  "seed": 4,
+  "batch": 20,
+  "first": 96,
+  "retry": 480,
+  "budgets": [
+    160,
+    256,
+    384
+  ],
+  "dataset_hash": "dbd832fd10549120501029e2eb79cedc562db0504f50d7bfd40b35d11d8c635f",
+  "logical_calls": 1800,
+  "successful_inputs": 158468,
+  "successful_outputs": 169363,
+  "cumulative_run_status": {
+    "RemoteDisconnected": 1,
+    "URLError": 12,
+    "URLError:SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1000)')": 10,
+    "ok": 3865
+  }
+}
