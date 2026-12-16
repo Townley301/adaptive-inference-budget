@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M4 · When is it worth thinking twice?</title>
+<style>
+*{box-sizing:border-box}body{background:#10191f;color:#f3f4ee;margin:0;font:16px/1.5 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:3vh 4vw}header,.bar,.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;color:#89edd2;letter-spacing:2px;font:13px monospace}h1{font-size:clamp(28px,4vw,52px);letter-spacing:-.03em;margin:.4em 0 .15em}p{margin:.35em 0;color:#bdcdd5}button,select{cursor:pointer;background:#1e303c;color:white;padding:8px 13px;border:1px solid #445562;border-radius:9px;font:inherit}button:hover,select:hover{border-color:#89edd2}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0}article,section{padding:18px 22px;border-radius:16px;background:#192731}article:first-child{border-top:3px solid #86baff}article+article{border-top:3px solid #89edd2}strong{font-size:clamp(28px,3vw,42px);font-weight:650;display:block;font-variant-numeric:tabular-nums}article:first-child strong{color:#86baff}article+article strong,b{color:#89edd2}small,footer,.legend{color:#afc0cd;font-size:13px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{text-align:right;font-variant-numeric:tabular-nums;padding:6px 3px;border-bottom:1px solid #31414b}th{font-weight:400;color:#afc0cd;font-size:13px}td:first-child,th:first-child{text-align:left}tr.active{color:#89edd2;font-weight:bold}#tiles{display:grid;grid-template-columns:repeat(20,1fr);gap:5px;margin:12px 0}.tile{border-radius:5px;color:#10212c;text-align:center;line-height:38px;font-size:19px;font-weight:700;cursor:pointer}.short{background:#c2c9d3}.long{background:#86baff}.probe{background:#ffca72}.retry{background:#ff947d}.tile:hover,.tile:focus{outline:2px solid white}footer{margin:14px 0}#hint{min-height:28px}.bar{margin:14px 0}#detail{font-size:14px} @media(max-width:740px){.grid{grid-template-columns:1fr}#tiles{grid-template-columns:repeat(10,1fr)}section{padding:10px}table{font-size:13px}}
+</style>
+<main><header>COMP7608 &nbsp; / &nbsp; M4 PILOT <span>DEEPSEEK FLASH &nbsp; · &nbsp; OFFLINE</span></header>
+<h1>知道首答有用，值得先问一次吗？</h1>
+<p>When is it worth thinking twice? &nbsp; 一道题可以直接答，也可以先花 96 个生成额度试答，再决定是否重做。</p>
+<div class="bar"><select id="dataset" aria-label="题库"><option value="gsm">GSM8K · 1,000 题</option><option value="hard">困难数学 · 200 题</option></select>
+<select id="budget" aria-label="每题平均生成上限"><option>256</option><option>160</option></select> 平均生成上限 / 题</div>
+<div class="grid"><article>01　已经拿到首答，能选得更准吗？<strong id="gain"></strong><p id="paired"></p><small>独立对照：固定 256 档、同批重试次数相同。</small></article>
+<article>02　需要自己付费时，M4 会试答几题？<strong id="rate"></strong><p id="diff"></p><small>相对关闭试答的同款分配器，按真实用量计。</small></article></div>
+<section><div class="bar"><b>试答开销被低估多少？</b><select id="credit" aria-label="低估试答开销"><option value="0">0% · 如实计算</option><option value="0.5">50% · 假设</option><option value="1">100% · 假设免费</option></select></div>
+<p id="hint"></p>
+<table><thead><tr><th>策略</th><th>正确率</th><th>试答</th><th>重做</th><th>总 Token</th></tr></thead><tbody id="results"></tbody></table>
+<div class="bar"><b>M4 逐题回放</b><button id="prev">←</button><span id="batch"></span><button id="next">→</button><button id="jump">定位试答</button></div>
+<div class="legend"><span style="color:#c2c9d3">■ 直接短答</span><span style="color:#86baff">■ 直接长答</span><span style="color:#ffca72">■ 试答后停</span><span style="color:#ff947d">■ 试答后重做</span> ✓ 正确　× 错误</div>
+<div id="tiles"></div><p id="detail"></p></section>
+<div class="grid"><article>真实案例 A · GSM8K 1037<strong>省了 5 Token</strong>短答得到 10，直接停止。<p>试答 141，直接长答 146。两次都对。</p></article><article>真实案例 B · GSM8K 0628<strong>多花 171 Token</strong>短答被截断，重做得到 54。<p>试答再重做 171 + 157，直接长答 157。最终都对。</p></article></div>
+<footer>案例为 GSM8K 256 档如实计费时的两次试答。每批 20 题共享生成上限；总 Token 包含输入与输出，不代表账单。假设仅改变 M4 对重做时试答开销的预估，不改变实际计费与预算约束。探测净值 = 预计正确率增益 − 新增总 Token / 1,000，相对最佳直接动作。试答须净值为正且能预留两次生成额度。已有数据的探索性回放。</footer></main>
+<script>
+const data=/*DATA*/, el=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-US'), pct=r=>(100*r.correct/r.n).toFixed(1)+'%';
+let idx=0;
+function render(jump=false){
+ const ds=el('dataset').value,group=data[ds+el('budget').value],ref=group.direct0,pair=data.paired[ds],r=group['m4'+el('credit').value];
+ el('gain').textContent=`多答对 ${pair.first_k-pair.question_k} 题`;
+ el('paired').textContent=`仅看题目 ${pair.question_k} → 加入首答 ${pair.first_k} / ${r.n}`;
+ el('rate').textContent=`${r.probes} / ${fmt(r.n)} 题`;
+ el('diff').textContent=`正确数变化 ${r.correct-ref.correct} 题，实际用量变化 ${fmt(r.tokens-ref.tokens)} Token`;
+ el('hint').textContent=r.credit?'模拟错误的成本估计：低估已经花掉的试答费用，会改变哪些选择？':'对照实验：M4 与直接分配使用相同的预测器，唯一差别是能否先试答。';
+ el('results').innerHTML=[[group.uniform0,'平均分配'],[group.route20,'两档 Routing'],[group.all0,'全部试答'],[ref,'关闭试答'],[r,'M4 · 选择性试答']].filter(([v])=>v).map(([v,t])=>`<tr class="${v===r?'active':''}"><td>${t}</td><td>${pct(v)}</td><td>${v.probes}</td><td>${v.retries}</td><td>${fmt(v.tokens)}</td></tr>`).join('');
+ const first=r.trace.findIndex(a=>a.action==='probe');el('jump').disabled=first<0;if(jump&&first>=0)idx=Math.floor(first/20);
+ idx=(idx+r.n/20)%(r.n/20);el('batch').textContent=`第 ${idx+1} / ${r.n/20} 批`;
+ const tile=el('tiles');tile.replaceChildren();const batch=r.trace.slice(idx*20,idx*20+20);
+ batch.forEach((a,i)=>{const box=document.createElement('div');box.tabIndex=0;box.className='tile '+(a.retry?'retry':a.action);box.textContent=a.correct?'✓':'×';box.onfocus=box.onmouseenter=box.onclick=()=>{el('detail').textContent=`第 ${i+1} 题 · 预计试答净值 ${(a.voi*100).toFixed(2)} 个百分点 · 可用生成额度 ${a.room} · 实耗 ${a.tokens} Token · ${a.action==='probe'?(a.retry?'首答无法解析，重新回答':'首答可解析，停止'):(a.room<576?'未预留两次作答额度':'试答预期净值不为正')}`};tile.append(box)});
+ tile.children[Math.max(0,batch.findIndex(a=>a.action==='probe'))].onclick();
+}
+for(const id of ['dataset','budget','credit'])el(id).onchange=()=>{idx=0;render(true)};
+el('prev').onclick=()=>{idx--;render()};el('next').onclick=()=>{idx++;render()};el('jump').onclick=()=>render(true);render(true);
+</script></html>
